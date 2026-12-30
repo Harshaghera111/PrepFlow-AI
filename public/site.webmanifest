@@ -1,0 +1,17 @@
+{
+  "name": "PrepFlow AI",
+  "short_name": "PrepFlow",
+  "description": "Daily coding interview practice with AI questions, hints, and feedback.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a1a1a",
+  "theme_color": "#ffa116",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,13 +1,11 @@
-// Firestore database helpers for per-user, per-day progress tracking
-// Data is stored at: users/{userId}/days/{YYYY-MM-DD}
+// Firestore database helpers for per-user, per-day progress tracking.
 //
-// Schema for each day's document:
-// {
-//   solved: boolean,       — whether the user marked today's question solved
-//   hintsUsed: number,     — how many times hint was shown (0 or 1)
-//   streak: number,        — current streak count
-//   lastUpdated: timestamp — Firestore server timestamp
-// }
+// Schema:
+//   users/{userId}                     → { streak, bestStreak, lastSolvedDate }
+//   users/{userId}/days/{YYYY-MM-DD}   → { solved, hintsUsed, topic, question, difficulty, company, lastUpdated }
+//   users/{userId}/bookmarks/{id}      → { question, hint, difficulty, topic, company, savedAt }
+//
+// Dates are local-timezone "YYYY-MM-DD" keys (see dateUtils.js).
 
 import { db } from "./firebase";
 import {
@@ -15,32 +13,20 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
+  collection,
+  getDocs,
+  query,
+  orderBy,
+  runTransaction,
   serverTimestamp,
-  increment,
 } from "firebase/firestore";
+import { getTodayKey, isTodayOrYesterday, daysBetweenKeys } from "./dateUtils";
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-/**
- * Returns today's date as a string like "2026-03-20" (used as Firestore doc ID)
- */
-function getTodayKey() {
-  return new Date().toISOString().split("T")[0];
+function getDayRef(userId, dateKey = getTodayKey()) {
+  return doc(db, "users", userId, "days", dateKey);
 }
 
-/**
- * Returns the Firestore document reference for a user's day
- * Path: users/{userId}/days/{YYYY-MM-DD}
- */
-function getDayRef(userId) {
-  const today = getTodayKey();
-  return doc(db, "users", userId, "days", today);
-}
-
-/**
- * Returns the top-level user document reference
- * Path: users/{userId}
- */
 function getUserRef(userId) {
   return doc(db, "users", userId);
 }
@@ -49,64 +35,116 @@ function getUserRef(userId) {
 
 /**
  * Load today's progress for a user.
- * Returns: { solved, hintsUsed, streak } or default values if no record yet.
+ * Returns { solved, hintsUsed, streak, topic } — streak is 0 if the last solve
+ * was more than a day ago (stored streak can be stale).
  */
 export async function getDayProgress(userId) {
   try {
-    const daySnap = await getDoc(getDayRef(userId));
-    const userSnap = await getDoc(getUserRef(userId));
+    const [daySnap, userSnap] = await Promise.all([
+      getDoc(getDayRef(userId)),
+      getDoc(getUserRef(userId)),
+    ]);
 
     const dayData = daySnap.exists() ? daySnap.data() : {};
     const userData = userSnap.exists() ? userSnap.data() : {};
 
+    const storedStreak = typeof userData.streak === "number" ? userData.streak : 0;
+    const lastSolvedDate = userData.lastSolvedDate || null;
+    // Legacy accounts without lastSolvedDate keep their stored streak.
+    const streak = lastSolvedDate && !isTodayOrYesterday(lastSolvedDate) ? 0 : storedStreak;
+
     return {
       solved: dayData.solved ?? false,
       hintsUsed: dayData.hintsUsed ?? 0,
-      streak: userData.streak ?? 0,
+      streak,
+      topic: dayData.topic || "",
+      question: dayData.question || "",
     };
   } catch (err) {
     console.error("Firestore read error:", err);
-    // Return safe defaults so the UI doesn't break
-    return { solved: false, hintsUsed: 0, streak: 0 };
+    return { solved: false, hintsUsed: 0, streak: 0, topic: "", question: "" };
   }
 }
 
 // ─── Write ────────────────────────────────────────────────────────────────────
 
 /**
- * Mark today's question as solved and update the streak.
- * Increments streak only once per day.
+ * Mark today's question as solved. Stores question metadata on the day doc so
+ * the Progress page can show topic breakdown and recent activity.
+ * Streak increments only once per day and resets after a missed day.
+ *
+ * @param {string} userId
+ * @param {{ topic?: string, question?: string, difficulty?: string, company?: string }} meta
+ * @returns {Promise<{ solved: boolean, streak: number } | null>}
  */
-export async function markSolved(userId) {
+export async function markSolved(userId, meta = {}) {
+  const today = getTodayKey();
   try {
-    const dayRef = getDayRef(userId);
-    const daySnap = await getDoc(dayRef);
+    const result = await runTransaction(db, async (tx) => {
+      const dayRef = getDayRef(userId, today);
+      const userRef = getUserRef(userId);
 
-    // Write or update today's day doc
-    if (daySnap.exists()) {
-      await updateDoc(dayRef, { solved: true, lastUpdated: serverTimestamp() });
-    } else {
-      // First activity today — also increment streak
-      await setDoc(dayRef, {
-        solved: true,
-        hintsUsed: 0,
-        lastUpdated: serverTimestamp(),
-      });
-      // Increment streak on the top-level user doc
-      await setDoc(
-        getUserRef(userId),
-        { streak: increment(1) },
+      const daySnap = await tx.get(dayRef);
+      const userSnap = await tx.get(userRef);
+
+      const dayData = daySnap.exists() ? daySnap.data() : {};
+      const userData = userSnap.exists() ? userSnap.data() : {};
+      const alreadySolvedToday = dayData.solved === true;
+
+      const storedStreak = typeof userData.streak === "number" ? userData.streak : 0;
+      const lastSolvedDate = userData.lastSolvedDate || null;
+      let newStreak = storedStreak;
+
+      if (!alreadySolvedToday) {
+        if (!lastSolvedDate) {
+          newStreak = storedStreak > 0 ? storedStreak + 1 : 1;
+        } else {
+          const gap = daysBetweenKeys(lastSolvedDate, today);
+          if (gap === 0) newStreak = Math.max(storedStreak, 1); // unmarked then re-marked same day
+          else if (gap === 1) newStreak = storedStreak + 1;
+          else newStreak = 1;
+        }
+      }
+
+      tx.set(
+        dayRef,
+        {
+          solved: true,
+          hintsUsed: dayData.hintsUsed ?? 0,
+          topic: meta.topic || dayData.topic || "",
+          question: meta.question || dayData.question || "",
+          difficulty: meta.difficulty || dayData.difficulty || "",
+          company: meta.company || dayData.company || "",
+          solvedAt: dayData.solvedAt || serverTimestamp(),
+          lastUpdated: serverTimestamp(),
+        },
         { merge: true }
       );
-    }
+
+      tx.set(
+        userRef,
+        {
+          streak: newStreak,
+          bestStreak: Math.max(typeof userData.bestStreak === "number" ? userData.bestStreak : 0, newStreak),
+          lastSolvedDate: today,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      return { solved: true, streak: newStreak };
+    });
+
+    return result;
   } catch (err) {
     console.error("Firestore write error (markSolved):", err);
+    return null;
   }
 }
 
 /**
- * Unmark today's question as solved (toggle back).
- * Does NOT decrement the streak.
+ * Unmark today's question as solved. Does not change the stored streak so
+ * re-marking the same day never double-increments it.
  */
 export async function unmarkSolved(userId) {
   try {
@@ -120,9 +158,7 @@ export async function unmarkSolved(userId) {
   }
 }
 
-/**
- * Record that the user viewed the hint today.
- */
+/** Record that the user viewed the hint today. */
 export async function recordHintUsed(userId) {
   try {
     const dayRef = getDayRef(userId);
@@ -144,13 +180,9 @@ export async function recordHintUsed(userId) {
 
 // ─── Progress History ─────────────────────────────────────────────────────────
 
-/**
- * Get all day documents for a user (for heatmap + history).
- * Returns array of { date: "YYYY-MM-DD", solved, hintsUsed, topic, question }
- */
+/** Get all day documents for a user (for heatmap + history). */
 export async function getAllDays(userId) {
   try {
-    const { collection, getDocs } = await import("firebase/firestore");
     const daysRef = collection(db, "users", userId, "days");
     const snap = await getDocs(daysRef);
     return snap.docs.map((d) => ({ date: d.id, ...d.data() }));
@@ -166,11 +198,6 @@ function getBookmarkRef(userId, bookmarkId) {
   return doc(db, "users", userId, "bookmarks", bookmarkId);
 }
 
-/**
- * Add a bookmark for a question.
- * @param {string} userId
- * @param {{ question, hint, difficulty, topic, company }} data
- */
 export async function addBookmark(userId, data) {
   try {
     const id = `bm_${Date.now()}`;
@@ -185,25 +212,16 @@ export async function addBookmark(userId, data) {
   }
 }
 
-/**
- * Remove a bookmark by its document ID.
- */
 export async function removeBookmark(userId, bookmarkId) {
   try {
-    const { deleteDoc } = await import("firebase/firestore");
     await deleteDoc(getBookmarkRef(userId, bookmarkId));
   } catch (err) {
     console.error("removeBookmark error:", err);
   }
 }
 
-/**
- * Get all bookmarks for a user.
- * Returns array of { id, question, hint, difficulty, topic, company, savedAt }
- */
 export async function getBookmarks(userId) {
   try {
-    const { collection, getDocs, orderBy, query } = await import("firebase/firestore");
     const ref = collection(db, "users", userId, "bookmarks");
     const q = query(ref, orderBy("savedAt", "desc"));
     const snap = await getDocs(q);
@@ -213,4 +231,3 @@ export async function getBookmarks(userId) {
     return [];
   }
 }
-

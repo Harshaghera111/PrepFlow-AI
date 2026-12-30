@@ -1,75 +1,111 @@
 // src/Backend/services/taskService.js
-import { collection, addDoc, updateDoc, deleteDoc, doc, query, where, orderBy, limit, onSnapshot, serverTimestamp } from 'firebase/firestore';
-import { db } from './firebase';
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  orderBy,
+  limit,
+  onSnapshot,
+  serverTimestamp,
+} from "firebase/firestore";
+import { db } from "./firebase";
+
+function toDate(value) {
+  if (!value) return new Date(0);
+  if (typeof value.toDate === "function") return value.toDate();
+  return new Date(value);
+}
+
+function sortByDeadline(tasks) {
+  return [...tasks].sort((a, b) => toDate(a.deadline) - toDate(b.deadline));
+}
 
 /**
- * Subscribes to real-time tasks for a user
- * @param {string} userId - Firebase Auth UID
- * @param {Function} callback - Callback function receiving tasks array
- * @returns {Function} Unsubscribe function
+ * Subscribes to real-time tasks for a user.
+ * Tries the indexed query first and transparently falls back to a simpler
+ * query + client-side sort if the composite index hasn't been deployed yet.
  */
 export function subscribeToTasks(userId, callback) {
   if (!userId) return () => {};
 
+  let active = true;
+  let unsub = () => {};
+
+  const mapDocs = (snapshot) => snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  const fallbackQuery = () => {
+    try {
+      const q2 = query(collection(db, "tasks"), where("userId", "==", userId));
+      unsub = onSnapshot(
+        q2,
+        (snapshot) => {
+          if (active) callback(sortByDeadline(mapDocs(snapshot)));
+        },
+        (err) => {
+          console.error("Firestore tasks subscription error:", err);
+          if (active) callback([], err);
+        }
+      );
+    } catch (err) {
+      console.error("Error creating fallback task query:", err);
+      if (active) callback([], err);
+    }
+  };
+
   try {
     const q = query(
-      collection(db, 'tasks'),
-      where('userId', '==', userId),
-      orderBy('deadline'),
+      collection(db, "tasks"),
+      where("userId", "==", userId),
+      orderBy("deadline"),
       limit(50)
     );
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const tasks = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      callback(tasks);
-    }, (error) => {
-      console.error("Firestore tasks subscription error (indexes might be building):", error);
-      // Fallback for missing indexes: UI should handle empty or unsorted gracefully inside the hook
-      callback([], error);
-    });
-
-    return unsubscribe;
+    unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        if (active) callback(mapDocs(snapshot));
+      },
+      (error) => {
+        console.warn("Tasks indexed query failed — falling back to client-side sort:", error?.code || error);
+        if (!active) return;
+        unsub();
+        fallbackQuery();
+      }
+    );
   } catch (err) {
     console.error("Error creating query:", err);
     callback([], err);
     return () => {};
   }
+
+  return () => {
+    active = false;
+    unsub();
+  };
 }
 
-/**
- * Adds a new task
- * @param {Object} data - Task data excluding id, createdAt, updatedAt
- */
 export async function addTask(data) {
-  const tasksRef = collection(db, 'tasks');
+  const tasksRef = collection(db, "tasks");
   await addDoc(tasksRef, {
     ...data,
     createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
+    updatedAt: serverTimestamp(),
   });
 }
 
-/**
- * Updates an existing task
- * @param {string} id - Task doc ID
- * @param {Object} data - Partial task data
- */
 export async function updateTask(id, data) {
-  const taskRef = doc(db, 'tasks', id);
+  const taskRef = doc(db, "tasks", id);
   await updateDoc(taskRef, {
     ...data,
-    updatedAt: serverTimestamp()
+    updatedAt: serverTimestamp(),
   });
 }
 
-/**
- * Deletes a task
- * @param {string} id - Task doc ID
- */
 export async function deleteTask(id) {
-  const taskRef = doc(db, 'tasks', id);
+  const taskRef = doc(db, "tasks", id);
   await deleteDoc(taskRef);
 }

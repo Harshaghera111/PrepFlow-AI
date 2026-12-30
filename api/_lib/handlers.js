@@ -1,0 +1,552 @@
+// Shared server-side handlers for PrepFlow AI.
+// Used by Vercel serverless functions (api/*.js) and by the Vite dev middleware
+// (vite.config.js) so local development behaves the same as production.
+//
+// All secrets live in server environment variables (never VITE_ prefixed):
+//   GEMINI_API_KEY, GROQ_API_KEY, NEWS_API_KEY, N8N_WEBHOOK_URL
+//   PISTON_URL (self-hosted/whitelisted Piston, optional)
+//   JUDGE0_URL / JUDGE0_API_KEY (Judge0 CE, optional — defaults to ce.judge0.com)
+
+// ── Local fallback question bank (last resort when every AI source fails) ─────
+
+const FALLBACK_QUESTIONS = [
+  {
+    question:
+      "Given an array of integers, find two numbers such that they add up to a specific target. Return the indices of the two numbers. Each input has exactly one solution, and you may not use the same element twice. Example: nums = [2, 7, 11, 15], target = 9 → Output: [0, 1]",
+    hint: "Use a hash map to store each number and its index as you iterate. For each number, check if (target - current number) already exists in the map.",
+    difficulty: "Easy",
+    topic: "Hashing",
+    company: "Amazon",
+  },
+  {
+    question:
+      "Given a string s, find the length of the longest substring without repeating characters. Example: s = 'abcabcbb' → Output: 3 (the answer is 'abc').",
+    hint: "Use the sliding window technique with two pointers and a Set to track characters in the current window. Shrink the left pointer when a duplicate is found.",
+    difficulty: "Medium",
+    topic: "Strings",
+    company: "Amazon",
+  },
+  {
+    question:
+      "Reverse a linked list. Given the head of a singly linked list, reverse the list and return the reversed list. Example: 1→2→3→4→5 → 5→4→3→2→1",
+    hint: "Iterate through the list keeping track of three pointers: prev (null initially), curr (head), and next. At each step, reverse the link and advance all three pointers.",
+    difficulty: "Easy",
+    topic: "Linked List",
+    company: "Google",
+  },
+  {
+    question:
+      "Given a binary tree, return its maximum depth. The maximum depth is the number of nodes along the longest path from the root node down to the farthest leaf node.",
+    hint: "Use DFS recursion. The depth of a node is 1 + max(depth of left child, depth of right child). Base case: null node returns 0.",
+    difficulty: "Easy",
+    topic: "Trees",
+    company: "Google",
+  },
+  {
+    question:
+      "Given an integer array nums, return all the triplets [nums[i], nums[j], nums[k]] such that i ≠ j, i ≠ k, j ≠ k, and nums[i] + nums[j] + nums[k] == 0. The solution set must not contain duplicate triplets.",
+    hint: "Sort the array first, then use a fixed pointer i and a two-pointer approach (left, right) for the remaining pair. Skip duplicates by checking if current element equals previous.",
+    difficulty: "Medium",
+    topic: "Two Pointers",
+    company: "Meta",
+  },
+  {
+    question:
+      "Design a stack that supports push, pop, top, and retrieving the minimum element in constant time O(1). Implement the MinStack class.",
+    hint: "Maintain two stacks: one for regular values and one to track minimums. Push to the min stack only when the new value is ≤ the current minimum.",
+    difficulty: "Medium",
+    topic: "Stack",
+    company: "Amazon",
+  },
+  {
+    question:
+      "Given a string containing just the characters '(', ')', '{', '}', '[' and ']', determine if the input string is valid. An input string is valid if every open bracket is closed by the same type of bracket in the correct order.",
+    hint: "Use a stack. Push opening brackets onto the stack. For closing brackets, check if the stack's top matches — if not, return false. Valid if stack is empty at end.",
+    difficulty: "Easy",
+    topic: "Stack",
+    company: "Google",
+  },
+];
+
+const FALLBACK_NEWS = [
+  { title: "OpenAI releases new reasoning model with improved capabilities", source: "TechCrunch", url: "", time: "" },
+  { title: "Google DeepMind announces breakthrough in protein structure prediction", source: "Nature", url: "", time: "" },
+  { title: "Meta open-sources new AI coding assistant for developers", source: "The Verge", url: "", time: "" },
+  { title: "Microsoft Azure expands AI services with new developer tools", source: "ZDNet", url: "", time: "" },
+  { title: "Stack Overflow: TypeScript overtakes JavaScript in developer preference", source: "InfoQ", url: "", time: "" },
+];
+
+function json(status, body) {
+  return { status, body };
+}
+
+function pickFallbackQuestion(topic, company) {
+  const q = FALLBACK_QUESTIONS[Math.floor(Math.random() * FALLBACK_QUESTIONS.length)];
+  return {
+    ...q,
+    topic: topic && topic !== "Any" ? topic : q.topic,
+    company: company && company !== "Any" ? company : q.company,
+  };
+}
+
+// ── n8n webhook (primary source) ──────────────────────────────────────────────
+
+async function fetchFromN8N(env) {
+  const base = env.N8N_WEBHOOK_URL || env.VITE_API_URL;
+  if (!base) return null;
+  try {
+    const url = `${base}${base.includes("?") ? "&" : "?"}t=${Date.now()}`;
+    // Only simple headers on GET so the browser/node request avoids a CORS preflight.
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    if (!data?.question || !data?.hint) return null;
+
+    return {
+      question: String(data.question).trim(),
+      hint: String(data.hint).trim(),
+      news: data.news ? String(data.news).trim() : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function parseN8NNews(newsText) {
+  if (!newsText) return FALLBACK_NEWS;
+
+  const lines = newsText
+    .split(/\n+/)
+    .map((l) => l.replace(/^\s*[\d]+[.)]\s*|^[-•*]\s*/, "").trim())
+    .filter((l) => l.length > 8);
+
+  if (lines.length === 0) {
+    return [{ title: newsText, source: "PrepFlow AI", url: "", time: "" }];
+  }
+
+  return lines.map((title) => ({ title, source: "PrepFlow AI", url: "", time: "" }));
+}
+
+// ── Gemini (fallback question generator) ─────────────────────────────────────
+
+function extractJson(text) {
+  const cleaned = String(text || "").replace(/```json|```/g, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+async function fetchQuestionFromGemini(topic, company, env) {
+  const key = env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY;
+  if (!key) return null;
+
+  const topicClause = topic && topic !== "Any" ? ` about ${topic}` : "";
+  const companyClause = company && company !== "Any" ? ` commonly asked at ${company}` : "";
+
+  const prompt = `You are a coding interview assistant. Generate ONE coding interview question${topicClause}${companyClause} suitable for a software engineering interview (algorithm or data structures). Also provide a helpful hint that guides without giving away the solution.
+
+Respond ONLY with valid JSON (no markdown, no extra text):
+{
+  "question": "The full question text here",
+  "hint": "A helpful hint here",
+  "difficulty": "Easy" or "Medium" or "Hard",
+  "topic": "exact topic e.g. Arrays, Trees, Dynamic Programming, Graphs, Strings, Sorting, Hashing, Two Pointers, Binary Search, Stack",
+  "company": "${company !== "Any" ? company : "Google"}"
+}`;
+
+  // Gemini 2.0/2.5 Flash are retired for new API keys (2026); 3.5 Flash Lite is
+  // the current lightweight model. Override with GEMINI_MODEL if needed.
+  const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  // One retry absorbs transient Gemini 503/overload responses.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.85, maxOutputTokens: 600 },
+        }),
+      });
+      if (!response.ok) continue;
+
+      const result = await response.json();
+      const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      const parsed = extractJson(rawText);
+      if (!parsed?.question || !parsed?.hint) continue;
+
+      return {
+        question: String(parsed.question).trim(),
+        hint: String(parsed.hint).trim(),
+        difficulty: ["Easy", "Medium", "Hard"].includes(parsed.difficulty) ? parsed.difficulty : "Medium",
+        topic: parsed.topic || (topic !== "Any" ? topic : "General"),
+        company: parsed.company || (company !== "Any" ? company : "General"),
+      };
+    } catch {
+      // try again
+    }
+  }
+  return null;
+}
+
+// ── NewsAPI (fallback news) ───────────────────────────────────────────────────
+
+function parseNewsAPIArticles(articles) {
+  return articles
+    .filter((a) => a.title && a.title !== "[Removed]")
+    .map((a) => ({
+      title: a.title,
+      source: a.source?.name || "Unknown",
+      url: a.url || "",
+      time: a.publishedAt
+        ? new Date(a.publishedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+        : "",
+    }));
+}
+
+async function fetchNewsArticles(env) {
+  const key = env.NEWS_API_KEY || env.VITE_NEWS_API_KEY;
+  if (!key) return null;
+
+  try {
+    const url = `https://newsapi.org/v2/top-headlines?category=technology&pageSize=5&language=en&apiKey=${encodeURIComponent(key)}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const parsed = parseNewsAPIArticles(data?.articles || []);
+    return parsed.length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+// ── Public handlers ───────────────────────────────────────────────────────────
+
+export async function handleDaily({ query = {}, env = {} } = {}) {
+  const topic = String(query.topic || "Any");
+  const company = String(query.company || "Any");
+  const isFiltered = topic !== "Any" || company !== "Any";
+
+  let question;
+  let hint;
+  let difficulty;
+  let returnedTopic;
+  let returnedCompany;
+  let articles;
+  let newsRaw = "";
+  let source;
+
+  const n8nResult = isFiltered ? null : await fetchFromN8N(env);
+
+  if (n8nResult) {
+    question = n8nResult.question;
+    hint = n8nResult.hint;
+    newsRaw = n8nResult.news || "";
+    difficulty = "Medium";
+    returnedTopic = topic !== "Any" ? topic : "General";
+    returnedCompany = company !== "Any" ? company : "General";
+    articles = parseN8NNews(n8nResult.news);
+    source = "n8n";
+  } else {
+    const [questionData, newsArticles] = await Promise.all([
+      fetchQuestionFromGemini(topic, company, env),
+      fetchNewsArticles(env),
+    ]);
+    const q = questionData || pickFallbackQuestion(topic, company);
+    question = q.question;
+    hint = q.hint;
+    difficulty = q.difficulty || "Medium";
+    returnedTopic = q.topic || (topic !== "Any" ? topic : "General");
+    returnedCompany = q.company || (company !== "Any" ? company : "General");
+    articles = newsArticles || FALLBACK_NEWS;
+    source = questionData ? "gemini" : "fallback";
+  }
+
+  return json(200, {
+    question,
+    hint,
+    difficulty,
+    topic: returnedTopic,
+    company: returnedCompany,
+    articles,
+    news: newsRaw,
+    source,
+  });
+}
+
+export async function handleNews({ env = {} } = {}) {
+  const n8nData = await fetchFromN8N(env);
+  if (n8nData?.news) {
+    return json(200, { articles: parseN8NNews(n8nData.news), source: "n8n" });
+  }
+
+  const articles = await fetchNewsArticles(env);
+  if (articles) return json(200, { articles, source: "newsapi" });
+
+  return json(200, { articles: FALLBACK_NEWS, source: "fallback" });
+}
+
+// ── Code execution (server-side proxy) ────────────────────────────────────────
+//
+// The old public Piston instance is whitelist-only since Feb 2026, so code
+// execution now goes through this endpoint with two provider options:
+//   1. Piston (self-hosted or whitelisted) when PISTON_URL is configured
+//   2. Judge0 CE — JUDGE0_URL + optional JUDGE0_API_KEY (defaults to the free
+//      public ce.judge0.com instance, which is best-effort)
+// JavaScript also has an in-browser fallback in the client (runner.js).
+
+const RUN_LANGUAGES = {
+  javascript: { piston: ["javascript", "js", "node"], judge0: 63, filename: "solution.js" },
+  typescript: { piston: ["typescript", "ts"], judge0: 74, filename: "solution.ts" },
+  python: { piston: ["python", "python3", "py"], judge0: 71, filename: "solution.py" },
+  java: { piston: ["java"], judge0: 62, filename: "Solution.java" },
+  cpp: { piston: ["c++", "cpp", "g++"], judge0: 54, filename: "solution.cpp" },
+};
+
+async function runWithPiston({ language, code, stdin, env }) {
+  if (!env.PISTON_URL) return null;
+  const base = String(env.PISTON_URL).replace(/\/+$/, "");
+
+  try {
+    // Resolve the installed runtime version (self-hosted instances may differ).
+    const runtimesRes = await fetch(`${base}/runtimes`);
+    if (!runtimesRes.ok) return null;
+    const runtimes = await runtimesRes.json();
+    const aliases = RUN_LANGUAGES[language].piston;
+
+    let runtime = null;
+    for (const alias of aliases) {
+      runtime = runtimes.find(
+        (r) => r.language === alias || (Array.isArray(r.aliases) && r.aliases.includes(alias))
+      );
+      if (runtime) break;
+    }
+    if (!runtime) return null;
+
+    const response = await fetch(`${base}/execute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        language: runtime.language,
+        version: runtime.version,
+        files: [{ name: RUN_LANGUAGES[language].filename, content: code }],
+        stdin: stdin || "",
+        run_timeout: 8000,
+        compile_timeout: 12000,
+      }),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const compile = data.compile || {};
+    const run = data.run || {};
+    const compileFailed = compile.code !== undefined && compile.code !== 0;
+
+    return {
+      stdout: compileFailed ? "" : run.stdout || "",
+      stderr: compileFailed ? compile.stderr || compile.output || "Compilation failed" : run.stderr || "",
+      exitCode: compileFailed ? compile.code : run.code ?? 0,
+      time: Number(run.time) || 0,
+      source: "piston",
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function runWithJudge0({ language, code, stdin, env }) {
+  const base = String(env.JUDGE0_URL || "https://ce.judge0.com").replace(/\/+$/, "");
+  const headers = { "Content-Type": "application/json" };
+  if (env.JUDGE0_API_KEY) headers["X-Auth-Token"] = env.JUDGE0_API_KEY;
+
+  try {
+    const response = await fetch(`${base}/submissions?wait=true&base64_encoded=false`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        source_code: code,
+        language_id: RUN_LANGUAGES[language].judge0,
+        stdin: stdin || "",
+      }),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (!data || typeof data !== "object" || data.status?.id === undefined) return null;
+
+    const accepted = data.status.id === 3;
+    const compileOutput = data.compile_output || "";
+    const stderr = data.stderr || compileOutput || (accepted ? "" : data.status.description || "");
+    const status = data.status.description || "Error";
+
+    return {
+      stdout: data.stdout || "",
+      stderr: stderr || (accepted ? "" : status),
+      exitCode: accepted ? 0 : 1,
+      time: Number(data.time) || 0,
+      source: "judge0",
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function handleRun({ method, body, env = {} } = {}) {
+  if (method && method !== "POST") {
+    return json(405, { error: "Method not allowed" });
+  }
+
+  const { language, code, stdin = "" } = body || {};
+  if (!RUN_LANGUAGES[language]) {
+    return json(400, {
+      stdout: "",
+      stderr: "Unsupported language.",
+      exitCode: 1,
+      time: 0,
+    });
+  }
+  if (typeof code !== "string" || !code.trim()) {
+    return json(400, {
+      stdout: "",
+      stderr: "Write some code before running it.",
+      exitCode: 1,
+      time: 0,
+    });
+  }
+  if (code.length > 20000) {
+    return json(413, {
+      stdout: "",
+      stderr: "Code is too long to run (max 20,000 characters).",
+      exitCode: 1,
+      time: 0,
+    });
+  }
+
+  const result =
+    (await runWithPiston({ language, code, stdin, env })) ||
+    (await runWithJudge0({ language, code, stdin, env }));
+
+  if (result) return json(200, result);
+
+  return json(503, {
+    stdout: "",
+    stderr:
+      "Code execution is temporarily unavailable. JavaScript runs in your browser; for other languages try again shortly or use Check Answer for AI feedback.",
+    exitCode: 1,
+    time: 0,
+    unavailable: true,
+  });
+}
+
+export async function handleCheckAnswer({ method, body, env = {} } = {}) {
+  if (method && method !== "POST") {
+    return json(405, { error: "Method not allowed" });
+  }
+
+  const { question, answer, mode = "code", language = "javascript" } = body || {};
+
+  if (!question || typeof question !== "string" || !answer || typeof answer !== "string" || !answer.trim()) {
+    return json(400, {
+      correct: null,
+      feedback: "Missing question or answer. Please try again.",
+      suggestion: "",
+    });
+  }
+  if (answer.length > 20000 || question.length > 8000) {
+    return json(413, {
+      correct: null,
+      feedback: "Your answer is too long to evaluate. Please shorten it and try again.",
+      suggestion: "",
+    });
+  }
+
+  const key = env.GROQ_API_KEY || env.VITE_GROQ_API_KEY;
+  if (!key) {
+    return json(200, {
+      correct: null,
+      feedback: "Answer checking is not configured yet. Add GROQ_API_KEY to the server environment.",
+      suggestion: "",
+    });
+  }
+
+  const modeLabel = mode === "code" ? `${language} code solution` : "plain English explanation of the approach";
+  const systemPrompt =
+    "You are a coding interview evaluator. Evaluate answers concisely and accurately. Always respond with valid JSON only — no markdown, no extra text.";
+  const userPrompt = `Question: ${question}
+
+User's ${modeLabel}:
+${answer}
+
+Evaluate this answer. Respond ONLY with this JSON:
+{"correct": true_or_false, "feedback": "2-3 sentences on correctness and quality", "suggestion": "one improvement tip or empty string if perfect"}`;
+
+  // Groq retired llama-3.1-8b-instant; gpt-oss-20b is the current fast model.
+  // Override with GROQ_MODEL if needed.
+  const model = env.GROQ_MODEL || "openai/gpt-oss-20b";
+
+  try {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.3,
+        max_tokens: 400,
+        response_format: { type: "json_object" },
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      console.error("Groq API error:", response.status, errorText.slice(0, 300));
+      return json(200, {
+        correct: null,
+        feedback:
+          response.status === 429
+            ? "Rate limit hit. Please wait a moment and try again."
+            : "Evaluation service unavailable. Please try again.",
+        suggestion: "",
+      });
+    }
+
+    const result = await response.json();
+    const rawText = result?.choices?.[0]?.message?.content ?? "{}";
+    const parsed = extractJson(rawText) || {};
+
+    return json(200, {
+      correct: typeof parsed.correct === "boolean" ? parsed.correct : null,
+      feedback: parsed.feedback || "No feedback available.",
+      suggestion: parsed.suggestion || "",
+    });
+  } catch {
+    return json(200, {
+      correct: null,
+      feedback: "Evaluation failed — please check your connection and try again.",
+      suggestion: "",
+    });
+  }
+}

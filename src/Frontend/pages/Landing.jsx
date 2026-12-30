@@ -13,6 +13,8 @@ function ParticleCanvas() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
     let raf = 0;
     let running = true;
     const isMobile = window.innerWidth < 640;
@@ -32,8 +34,8 @@ function ParticleCanvas() {
     const particles = Array.from({ length: isMobile ? 55 : 90 }).map(() => ({
       x: rand(0, window.innerWidth),
       y: rand(0, window.innerHeight),
-      vx: rand(-0.2, 0.2),
-      vy: rand(-0.12, 0.12),
+      vx: reduceMotion ? 0 : rand(-0.2, 0.2),
+      vy: reduceMotion ? 0 : rand(-0.12, 0.12),
       r: rand(1, 2.4),
       a: rand(0.18, 0.55),
     }));
@@ -96,6 +98,7 @@ function ParticleCanvas() {
         }
       }
 
+      if (reduceMotion) return; // static single frame
       raf = window.requestAnimationFrame(draw);
     };
 
@@ -142,6 +145,15 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
     []
   );
 
+  const steps = useMemo(
+    () => [
+      ["1", "Pick a focus", "Choose a topic or company — or take the daily mix."],
+      ["2", "Solve & check", "Write code or explain your approach, then get AI feedback."],
+      ["3", "Build your streak", "Mark it solved and watch your progress heatmap grow."],
+    ],
+    []
+  );
+
   return (
     <div
       className="pf-landing-bg"
@@ -149,13 +161,15 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
         minHeight: "100vh",
         position: "relative",
         overflow: "hidden",
-        paddingBottom: 56,
+        display: "flex",
+        flexDirection: "column",
       }}
     >
       <ParticleCanvas />
 
       {/* Top nav */}
       <motion.nav
+        className="pf-nav-glass"
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: "easeOut" }}
@@ -168,9 +182,6 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
           alignItems: "center",
           justifyContent: "space-between",
           padding: "0 22px",
-          background: "rgba(0,0,0,0.15)",
-          backdropFilter: "blur(10px)",
-          borderBottom: "1px solid rgba(255,255,255,0.06)",
         }}
       >
         <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10 }}>
@@ -197,19 +208,11 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <button
-            className="pf-theme-toggle-landing"
+            className="pf-theme-toggle-landing pf-glass-btn"
             onClick={onToggleTheme}
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: 10,
-              background: "rgba(255,255,255,0.06)",
-              border: "1px solid rgba(255,255,255,0.12)",
-              color: "var(--text-1)",
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-            }}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            style={{ width: 34, height: 34, borderRadius: 10, cursor: "pointer", fontSize: 14 }}
           >
             {theme === "dark" ? "☀️" : "🌙"}
           </button>
@@ -217,13 +220,12 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
           <div className="pf-landing-desktop-actions" style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <Link
               to="/login"
-              className="btn btn-outline"
+              className="btn btn-outline pf-glass-btn"
               style={{
                 textDecoration: "none",
                 padding: "9px 14px",
                 fontWeight: 700,
                 borderRadius: 10,
-                borderColor: "rgba(255,255,255,0.18)",
               }}
             >
               Sign in
@@ -241,7 +243,7 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
           </div>
 
           <button
-            className="pf-landing-hamburger"
+            className="pf-landing-hamburger pf-glass-btn"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
@@ -249,9 +251,6 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
               width: 44,
               height: 44,
               borderRadius: 12,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.06)",
-              color: "var(--text-1)",
               cursor: "pointer",
               fontSize: 18,
               alignItems: "center",
@@ -282,7 +281,6 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
                   justifyContent: "center",
                   padding: "12px 16px",
                   borderRadius: 12,
-                  borderColor: "rgba(255,255,255,0.18)",
                 }}
                 onClick={() => setMenuOpen(false)}
               >
@@ -306,7 +304,7 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
       </AnimatePresence>
 
       {/* Hero */}
-      <div style={{ maxWidth: 1060, margin: "0 auto", padding: "clamp(44px, 7vw, 64px) 16px 0" }}>
+      <div style={{ maxWidth: 1060, margin: "0 auto", padding: "clamp(44px, 7vw, 64px) 16px 0", width: "100%", position: "relative", zIndex: 1, flex: 1 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 18 }}>
           <motion.div
             style={{
@@ -317,24 +315,14 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: "easeOut" }}
           >
-            <div
-              className="pf-hero-glass"
-              style={{
-                padding: "26px 22px",
-                borderRadius: 18,
-                border: "1px solid rgba(255,255,255,0.12)",
-                background: "rgba(255,255,255,0.04)",
-                backdropFilter: "blur(14px)",
-                boxShadow: "0 30px 80px rgba(0,0,0,0.35)",
-              }}
-            >
+            <div className="pf-hero-glass" style={{ padding: "26px 22px", borderRadius: 18 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
                 <span
                   style={{
                     padding: "6px 12px",
                     borderRadius: 999,
-                    background: "rgba(255,161,22,0.12)",
-                    border: "1px solid rgba(255,161,22,0.25)",
+                    background: "var(--orange-muted)",
+                    border: "1px solid var(--orange-border)",
                     color: "var(--orange)",
                     fontWeight: 800,
                     fontSize: 12,
@@ -383,8 +371,8 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
                     gap: 10,
                     padding: "12px 18px",
                     borderRadius: 12,
-                    border: "1px solid rgba(255,255,255,0.16)",
-                    background: "rgba(255,255,255,0.05)",
+                    border: "1px solid var(--glass-border-strong)",
+                    background: "var(--glass-bg-soft)",
                     color: "var(--text-1)",
                     fontWeight: 800,
                   }}
@@ -397,7 +385,7 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
               <div style={{ display: "flex", gap: 14, marginTop: 18, flexWrap: "wrap" }}>
                 {[
                   { title: "1 question/day", sub: "Focused practice" },
-                  { title: "Animated hints", sub: "Reveal when ready" },
+                  { title: "Smart hints", sub: "Reveal when ready" },
                   { title: "Fresh tech news", sub: "Short & relevant" },
                 ].map((x) => (
                   <motion.div
@@ -405,12 +393,12 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
                     whileHover={{ y: -2 }}
                     transition={{ type: "spring", stiffness: 260, damping: 18 }}
                     style={{
-                      flex: "1 1 200px",
-                      minWidth: 210,
+                      flex: "1 1 160px",
+                      minWidth: 150,
                       padding: "12px 14px",
                       borderRadius: 14,
-                      background: "rgba(255,255,255,0.04)",
-                      border: "1px solid rgba(255,255,255,0.10)",
+                      background: "var(--glass-bg-soft)",
+                      border: "1px solid var(--glass-border)",
                     }}
                   >
                     <div style={{ fontWeight: 900, color: "var(--text-1)", marginBottom: 4 }}>{x.title}</div>
@@ -423,29 +411,18 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
 
           {/* Features */}
           <motion.div
+            className="pf-features-grid"
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.15, ease: "easeOut" }}
-            style={{
-              marginTop: 8,
-              display: "grid",
-              gridTemplateColumns: "repeat(12, 1fr)",
-              gap: 12,
-            }}
+            style={{ marginTop: 8 }}
           >
-            {features.map(([title, desc], idx) => (
+            {features.map(([title, desc]) => (
               <motion.div
                 key={title}
-                whileHover={{ y: -2, rotateX: 1.5 }}
+                className="pf-feature-card"
+                whileHover={{ y: -2 }}
                 transition={{ type: "spring", stiffness: 280, damping: 20 }}
-                style={{
-                  gridColumn: idx < 2 ? "span 6" : idx < 3 ? "span 4" : "span 4",
-                  padding: 16,
-                  borderRadius: 16,
-                  background: "rgba(255,255,255,0.04)",
-                  border: "1px solid rgba(255,255,255,0.10)",
-                  backdropFilter: "blur(14px)",
-                }}
               >
                 <div style={{ fontSize: 18, marginBottom: 8 }}>{title.split(" ")[0]}</div>
                 <div style={{ fontWeight: 900, color: "var(--text-1)", marginBottom: 6 }}>{title}</div>
@@ -454,18 +431,48 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
             ))}
           </motion.div>
 
+          {/* How it works */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.2, ease: "easeOut" }}
+            style={{ marginTop: 4 }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 900, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 10 }}>
+              How it works
+            </div>
+            <div className="pf-features-grid">
+              {steps.map(([num, title, desc]) => (
+                <div key={num} className="pf-feature-card" style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                  <div
+                    style={{
+                      width: 28, height: 28, borderRadius: 9, flexShrink: 0,
+                      background: "var(--orange-muted)", border: "1px solid var(--orange-border)",
+                      color: "var(--orange)", fontWeight: 900, fontSize: 13,
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                    }}
+                  >
+                    {num}
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 900, color: "var(--text-1)", marginBottom: 4 }}>{title}</div>
+                    <div style={{ color: "var(--text-2)", lineHeight: 1.6, fontSize: 13 }}>{desc}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+
           {/* CTA strip */}
           <motion.div
+            className="pf-cta-strip"
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.2, ease: "easeOut" }}
+            transition={{ duration: 0.5, delay: 0.25, ease: "easeOut" }}
             style={{
               marginTop: 12,
               padding: 18,
               borderRadius: 18,
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.10)",
-              backdropFilter: "blur(14px)",
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
@@ -493,9 +500,42 @@ function Landing({ theme, onToggleTheme, onStartDemo }) {
           </motion.div>
         </div>
       </div>
+
+      {/* Footer */}
+      <footer
+        className="pf-landing-footer"
+        style={{
+          position: "relative",
+          zIndex: 1,
+          marginTop: 32,
+          padding: "18px 22px",
+          borderTop: "1px solid var(--glass-border)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 10,
+          fontSize: 12,
+          color: "var(--text-3)",
+        }}
+      >
+        <span>© {new Date().getFullYear()} PrepFlow AI</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <Link to="/login" style={{ color: "var(--text-2)", textDecoration: "none", fontWeight: 600 }}>Sign in</Link>
+          <Link to="/privacy" style={{ color: "var(--text-2)", textDecoration: "none", fontWeight: 600 }}>Privacy</Link>
+          <Link to="/terms" style={{ color: "var(--text-2)", textDecoration: "none", fontWeight: 600 }}>Terms</Link>
+          <a
+            href="https://github.com/Harshaghera111/PrepFlow-AI"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: "var(--text-2)", textDecoration: "none", fontWeight: 600 }}
+          >
+            GitHub
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }
 
 export default Landing;
-

@@ -1,43 +1,60 @@
 // src/Frontend/features/pulse/hooks/useFCM.js
-import { useEffect, useState } from 'react';
-import { requestNotificationPermission, saveFCMToken, onForegroundMessage } from '../../../../Backend/services/messagingService';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  requestNotificationPermission,
+  saveFCMToken,
+  onForegroundMessage,
+  isNotificationsConfigured,
+} from '../../../../Backend/services/messagingService';
 
 export function useFCM(userId) {
   const [fcmEnabled, setFcmEnabled] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+  const [requesting, setRequesting] = useState(false);
+  const toastTimer = useRef(null);
 
   useEffect(() => {
     if (!userId) return;
-
-    let isMounted = true;
-
-    async function initFCM() {
-      try {
-        const token = await requestNotificationPermission();
-        if (token && isMounted) {
-          await saveFCMToken(userId, token);
-          setFcmEnabled(true);
-        }
-      } catch (err) {
-        console.warn("FCM init gracefully handled as failure:", err);
-      }
-    }
-
-    initFCM();
+    let active = true;
 
     const unsub = onForegroundMessage((payload) => {
-      if (!isMounted) return;
-      if (payload?.notification) {
-        setToastMessage(payload.notification);
-        setTimeout(() => setToastMessage(null), 5000);
+      if (!active) return;
+      const n = payload?.notification;
+      if (n) {
+        setToastMessage({ title: n.title || 'PrepFlow AI', body: n.body || '' });
+        clearTimeout(toastTimer.current);
+        toastTimer.current = setTimeout(() => {
+          if (active) setToastMessage(null);
+        }, 5000);
       }
     });
 
     return () => {
-      isMounted = false;
+      active = false;
+      clearTimeout(toastTimer.current);
       unsub();
     };
   }, [userId]);
 
-  return { fcmEnabled, toastMessage };
+  const enableNotifications = useCallback(async () => {
+    if (!userId || requesting) return;
+    setRequesting(true);
+    try {
+      const token = await requestNotificationPermission();
+      if (token) {
+        await saveFCMToken(userId, token);
+        setFcmEnabled(true);
+      }
+    } finally {
+      setRequesting(false);
+    }
+  }, [userId, requesting]);
+
+  return {
+    fcmEnabled,
+    toastMessage,
+    enableNotifications,
+    requesting,
+    configured: isNotificationsConfigured(),
+  };
 }

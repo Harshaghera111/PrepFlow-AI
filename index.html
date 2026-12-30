@@ -1,11 +1,52 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="PrepFlow AI — Your daily coding practice companion with AI-powered questions, hints, and tech news." />
-    <title>PrepFlow AI</title>
+    <title>PrepFlow AI — Daily Coding Interview Practice with AI</title>
+    <meta
+      name="description"
+      content="PrepFlow AI is your daily coding practice companion: AI-generated interview questions, smart hints, instant answer feedback, streaks, and tech news."
+    />
+    <meta name="theme-color" content="#ffa116" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Open Graph / Twitter -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PrepFlow AI" />
+    <meta property="og:title" content="PrepFlow AI — Daily Coding Interview Practice" />
+    <meta
+      property="og:description"
+      content="One focused coding question a day, smart hints, AI answer feedback, streaks, and tech news."
+    />
+    <meta property="og:url" content="https://prep-flow-ai.vercel.app/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="PrepFlow AI — Daily Coding Interview Practice" />
+    <meta
+      name="twitter:description"
+      content="One focused coding question a day, smart hints, AI answer feedback, streaks, and tech news."
+    />
+
+    <!-- Apply saved theme before first paint to avoid a flash of the wrong theme -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("pf_theme") || "dark";
+          document.documentElement.setAttribute("data-theme", t);
+        } catch (e) {
+          /* storage unavailable */
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

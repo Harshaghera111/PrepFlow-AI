@@ -8,31 +8,20 @@ export function useTasks(userId) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!userId) {
-      setLoading(false);
-      return;
-    }
+    if (!userId) return;
 
     const unsub = subscribeToTasks(userId, (data, err) => {
-      if (err) {
-        console.warn("Falling back to client-side sort due to fetch error", err);
-        setError(err);
-        // Fallback: sort client-side in case indexes aren't deployed
-        const sorted = data.sort((a,b) => {
-           const d1 = a.deadline?.toDate ? a.deadline.toDate() : new Date();
-           const d2 = b.deadline?.toDate ? b.deadline.toDate() : new Date();
-           return d1 - d2;
-        });
-        setTasks(sorted);
-      } else {
-        setTasks(data);
-      }
+      setError(err || null);
+      setTasks(data || []);
       setLoading(false);
     });
 
-    // CRITICAL: Always clean up listener to prevent memory leaks and zombie snapshots
     return () => unsub();
   }, [userId]);
 
-  return { tasks, loading, error };
+  return {
+    tasks: userId ? tasks : [],
+    loading: Boolean(userId) && loading,
+    error: userId ? error : null,
+  };
 }

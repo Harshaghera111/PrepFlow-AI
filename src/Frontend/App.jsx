@@ -1,34 +1,74 @@
 // App.jsx — Root component with routing and global theme management
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../Backend/services/firebase";
-import Login from "./pages/Login";
-import Landing from "./pages/Landing";
-import DashboardPremium from "./pages/DashboardPremium";
-import ProgressPage from "./pages/ProgressPage";
 import Navbar from "./components/Navbar";
 import Spinner from "./components/Spinner";
 import { AnimatePresence, motion } from "framer-motion";
 
-const PulsePage = React.lazy(() => import('./features/pulse/PulsePage'));
+const Landing = lazy(() => import("./pages/Landing"));
+const Login = lazy(() => import("./pages/Login"));
+const DashboardPremium = lazy(() => import("./pages/DashboardPremium"));
+const ProgressPage = lazy(() => import("./pages/ProgressPage"));
+const PulsePage = lazy(() => import("./features/pulse/PulsePage"));
+const LegalPage = lazy(() => import("./pages/LegalPage"));
+
+const DEMO_STORAGE_KEY = "pf_demo_mode";
+
+function readDemoMode() {
+  try {
+    return localStorage.getItem(DEMO_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function FullPageLoader({ message }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "var(--bg)" }}>
+      <Spinner message={message} />
+    </div>
+  );
+}
 
 function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [demoMode, setDemoMode] = useState(false);
+  const [demoMode, setDemoMode] = useState(readDemoMode);
   const [streak, setStreak] = useState(0);
-  const [theme, setTheme] = useState(() => localStorage.getItem("pf_theme") || "dark");
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem("pf_theme") || "dark";
+    } catch {
+      return "dark";
+    }
+  });
 
   // Apply theme to <html> element whenever it changes
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("pf_theme", theme);
+    try {
+      localStorage.setItem("pf_theme", theme);
+    } catch {
+      // storage unavailable — ignore
+    }
   }, [theme]);
+
+  // Persist demo mode so a refresh doesn't kick the user back to the landing page
+  useEffect(() => {
+    try {
+      if (demoMode) localStorage.setItem(DEMO_STORAGE_KEY, "1");
+      else localStorage.removeItem(DEMO_STORAGE_KEY);
+    } catch {
+      // storage unavailable — ignore
+    }
+  }, [demoMode]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
+      if (u) setDemoMode(false);
       setAuthLoading(false);
     });
     return unsub;
@@ -37,24 +77,17 @@ function App() {
   const toggleTheme = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
 
   if (authLoading) {
-    return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "var(--bg)" }}>
-        <Spinner message="Loading PrepFlow AI..." />
-      </div>
-    );
+    return <FullPageLoader message="Loading PrepFlow AI..." />;
   }
 
-  const isLoggedIn = user || demoMode;
+  const isLoggedIn = Boolean(user || demoMode);
 
   return (
     <BrowserRouter>
       <AppRoutes
         isLoggedIn={isLoggedIn}
         user={user}
-        demoMode={demoMode}
         theme={theme}
-        streak={streak}
-        onExitDemo={() => setDemoMode(false)}
         onToggleTheme={toggleTheme}
         onStartDemo={() => setDemoMode(true)}
         setDemoMode={setDemoMode}
@@ -80,10 +113,7 @@ export default App;
 function AppRoutes({
   isLoggedIn,
   user,
-  demoMode,
   theme,
-  streak,
-  onExitDemo,
   onToggleTheme,
   onStartDemo,
   setDemoMode,
@@ -103,36 +133,47 @@ function AppRoutes({
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.25, ease: "easeOut" }}
         >
-          <Routes location={location}>
-            {!isLoggedIn ? (
-              <>
-                <Route
-                  path="/"
-                  element={
-                    <Landing
-                      theme={theme}
-                      onToggleTheme={onToggleTheme}
-                      onStartDemo={onStartDemo}
-                    />
-                  }
-                />
-                <Route path="/login" element={<Login setDemoMode={setDemoMode} />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </>
-            ) : (
-              <>
-                <Route path="/" element={<DashboardPremium user={user} onStreakChange={onStreakChange} />} />
-                <Route path="/progress" element={<ProgressPage user={user} />} />
-                <Route path="/pulse" element={
-                  <React.Suspense fallback={<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}><Spinner message="Loading Pulse..." /></div>}>
-                    <PulsePage user={user} />
-                  </React.Suspense>
-                } />
-                <Route path="/login" element={<Navigate to="/" replace />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </>
-            )}
-          </Routes>
+          <Suspense fallback={<FullPageLoader message="Loading..." />}>
+            <Routes location={location}>
+              {!isLoggedIn ? (
+                <>
+                  <Route
+                    path="/"
+                    element={
+                      <Landing
+                        theme={theme}
+                        onToggleTheme={onToggleTheme}
+                        onStartDemo={onStartDemo}
+                      />
+                    }
+                  />
+                  <Route
+                    path="/login"
+                    element={
+                      <Login
+                        setDemoMode={setDemoMode}
+                        theme={theme}
+                        onToggleTheme={onToggleTheme}
+                      />
+                    }
+                  />
+                  <Route path="/privacy" element={<LegalPage type="privacy" />} />
+                  <Route path="/terms" element={<LegalPage type="terms" />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </>
+              ) : (
+                <>
+                  <Route path="/" element={<DashboardPremium user={user} onStreakChange={onStreakChange} />} />
+                  <Route path="/progress" element={<ProgressPage user={user} demoMode={!user} />} />
+                  <Route path="/pulse" element={<PulsePage user={user} />} />
+                  <Route path="/privacy" element={<LegalPage type="privacy" />} />
+                  <Route path="/terms" element={<LegalPage type="terms" />} />
+                  <Route path="/login" element={<Navigate to="/" replace />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </>
+              )}
+            </Routes>
+          </Suspense>
         </motion.div>
       </AnimatePresence>
     </div>

@@ -19,12 +19,12 @@ function NewsCard({ articles, newsIndex, newsLoading, onPrev, onNext, onSetIndex
             {newsIndex + 1} / {Math.max(articles.length, 1)}
           </span>
           {articles.length > 1 && (
-            <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }} className="btn-icon" onClick={onPrev} title="Previous">
+            <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }} className="btn-icon" onClick={onPrev} aria-label="Previous headline" title="Previous headline">
               ‹
             </motion.button>
           )}
           {articles.length > 1 && (
-            <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }} className="btn-icon" onClick={onNext} title="Next">
+            <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }} className="btn-icon" onClick={onNext} aria-label="Next headline" title="Next headline">
               ›
             </motion.button>
           )}
@@ -34,6 +34,7 @@ function NewsCard({ articles, newsIndex, newsLoading, onPrev, onNext, onSetIndex
             className="btn-icon"
             onClick={onRefresh}
             disabled={newsLoading}
+            aria-label="Refresh news"
             title="Refresh news"
           >
             <span className={newsLoading ? "spin-anim" : ""}>↻</span>
@@ -81,6 +82,8 @@ function NewsCard({ articles, newsIndex, newsLoading, onPrev, onNext, onSetIndex
                 <button
                   key={i}
                   onClick={() => onSetIndex(i)}
+                  aria-label={`Show headline ${i + 1}`}
+                  aria-current={i === newsIndex ? "true" : undefined}
                   style={{
                     height: "4px",
                     width: i === newsIndex ? "22px" : "6px",

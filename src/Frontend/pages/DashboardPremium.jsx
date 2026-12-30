@@ -13,16 +13,59 @@ import {
   recordHintUsed,
   addBookmark,
   removeBookmark,
+  getBookmarks,
 } from "../../Backend/services/db";
+import { getTodayKey, daysBetweenKeys } from "../../Backend/services/dateUtils";
 
 const TOPICS = ["Any", "Arrays", "Strings", "Trees", "Graphs", "Dynamic Programming", "Sorting", "Binary Search", "Hashing", "Two Pointers", "Stack"];
 const COMPANIES = ["Any", "Google", "Amazon", "Meta", "Microsoft", "Apple", "Netflix", "Uber"];
+const DEMO_KEY = "prepflow_demo_progress";
 
 function getGreeting() {
   const h = new Date().getHours();
   if (h < 12) return "Good morning";
   if (h < 17) return "Good afternoon";
   return "Good evening";
+}
+
+// ── Demo-mode progress (persisted locally so refresh keeps the session) ───────
+
+function readDemoProgress() {
+  try {
+    const raw = localStorage.getItem(DEMO_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      const today = getTodayKey();
+      const streak = p.lastSolvedDate && daysBetweenKeys(p.lastSolvedDate, today) <= 1 ? p.streak || 0 : 0;
+      return {
+        solved: p.date === today ? !!p.solved : false,
+        hintsUsed: p.date === today ? p.hintsUsed || 0 : 0,
+        streak,
+        lastSolvedDate: p.lastSolvedDate || null,
+      };
+    }
+  } catch {
+    localStorage.removeItem(DEMO_KEY);
+  }
+  return { solved: false, hintsUsed: 0, streak: 0, lastSolvedDate: null };
+}
+
+function writeDemoProgress(p) {
+  try {
+    localStorage.setItem(DEMO_KEY, JSON.stringify({ date: getTodayKey(), ...p }));
+  } catch {
+    // storage unavailable — ignore
+  }
+}
+
+function nextDemoStreak(p) {
+  const today = getTodayKey();
+  if (p.solved) return p.streak;
+  if (!p.lastSolvedDate) return p.streak > 0 ? p.streak + 1 : 1;
+  const gap = daysBetweenKeys(p.lastSolvedDate, today);
+  if (gap === 0) return Math.max(p.streak, 1);
+  if (gap === 1) return p.streak + 1;
+  return 1;
 }
 
 function SkeletonLine({ w = "100%", h = 14, br = 10, mb = 10 }) {
@@ -142,10 +185,21 @@ export default function DashboardPremium({ user, onStreakChange }) {
   const [timerOn, setTimerOn] = useState(false);
   const timerRef = useRef(null);
 
+  const [toast, setToast] = useState("");
+  const toastTimer = useRef(null);
+
   const isDemoMode = !user?.uid;
   const userId = user?.uid;
 
-  const displayName = user?.displayName?.split(" ")[0] || user?.email?.split("@")[0] || "Harsh";
+  const displayName = user?.displayName?.split(" ")[0] || user?.email?.split("@")[0] || "Guest";
+
+  const notify = useCallback((msg) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(""), 2600);
+  }, []);
+
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   useEffect(() => {
     if (timerOn) timerRef.current = setInterval(() => setElapsed((e) => e + 1), 1000);
@@ -156,7 +210,7 @@ export default function DashboardPremium({ user, onStreakChange }) {
   const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
   const loadData = useCallback(
-    async (t = selTopic, c = selCompany, force = false) => {
+    async (t = "Any", c = "Any", force = false) => {
       setLoading(true);
       setError("");
       setShowHint(false);
@@ -165,19 +219,22 @@ export default function DashboardPremium({ user, onStreakChange }) {
       setElapsed(0);
       setTimerOn(false);
       try {
-        const [api, prog] = await Promise.all([
+        const [api, prog, bookmarks] = await Promise.all([
           fetchDashboardData(t, c, force),
-          isDemoMode ? { solved: false, hintsUsed: 0, streak: 7 } : getDayProgress(userId),
+          isDemoMode ? Promise.resolve(readDemoProgress()) : getDayProgress(userId),
+          isDemoMode ? Promise.resolve([]) : getBookmarks(userId).catch(() => []),
         ]);
         setQuestion(api.question);
         setHint(api.hint);
         setDifficulty(api.difficulty || "Medium");
-        setTopic(api.topic || t);
+        setTopic(api.topic || (t !== "Any" ? t : "General"));
         setArticles(api.articles || []);
-        setSolved(prog.solved);
-        setHintsUsed(prog.hintsUsed);
-        setStreak(prog.streak);
-        onStreakChange?.(prog.streak);
+        setSolved(!!prog.solved);
+        setHintsUsed(prog.hintsUsed || 0);
+        setStreak(prog.streak || 0);
+        onStreakChange?.(prog.streak || 0);
+        const existingBookmark = bookmarks.find((b) => b.question === api.question);
+        setBookmarkId(existingBookmark ? existingBookmark.id : null);
         setTimerOn(true);
       } catch (err) {
         setError(err?.message || "Failed to fetch your daily challenge.");
@@ -185,7 +242,7 @@ export default function DashboardPremium({ user, onStreakChange }) {
         setLoading(false);
       }
     },
-    [userId, isDemoMode, selTopic, selCompany, onStreakChange]
+    [userId, isDemoMode, onStreakChange]
   );
 
   useEffect(() => {
@@ -203,41 +260,87 @@ export default function DashboardPremium({ user, onStreakChange }) {
     loadData(selTopic, c);
   };
 
+  // Single source of truth for marking today's question solved (manual or AI).
+  const markTodaySolved = useCallback(async () => {
+    if (solved) return;
+    setTimerOn(false);
+
+    if (isDemoMode) {
+      const p = readDemoProgress();
+      const newStreak = nextDemoStreak(p);
+      writeDemoProgress({ solved: true, hintsUsed, streak: newStreak, lastSolvedDate: getTodayKey() });
+      setSolved(true);
+      setStreak(newStreak);
+      onStreakChange?.(newStreak);
+      return;
+    }
+
+    setSolved(true);
+    const res = await markSolved(userId, {
+      topic,
+      question,
+      difficulty,
+      company: selCompany === "Any" ? "" : selCompany,
+    });
+    if (res) {
+      setStreak(res.streak);
+      onStreakChange?.(res.streak);
+    } else {
+      setSolved(false);
+      notify("Couldn't save your progress. Check your connection and try again.");
+    }
+  }, [solved, isDemoMode, hintsUsed, userId, topic, question, difficulty, selCompany, onStreakChange, notify]);
+
   const handleSolved = async () => {
-    const n = !solved;
-    setSolved(n);
-    if (n) setTimerOn(false);
-    if (!isDemoMode) {
-      if (n) {
-        await markSolved(userId, streak);
-        setStreak((s) => {
-          const x = s + 1;
-          onStreakChange?.(x);
-          return x;
-        });
+    if (solved) {
+      setSolved(false);
+      if (isDemoMode) {
+        const p = readDemoProgress();
+        writeDemoProgress({ ...p, solved: false, hintsUsed, streak });
       } else {
         await unmarkSolved(userId);
       }
+      return;
     }
+    await markTodaySolved();
+  };
+
+  const handleAiSolved = async () => {
+    if (!solved) await markTodaySolved();
   };
 
   const handleHint = async () => {
     const n = !showHint;
     setShowHint(n);
-    if (n && hintsUsed === 0 && !isDemoMode) {
-      await recordHintUsed(userId);
-      setHintsUsed(1);
+    if (n && hintsUsed === 0) {
+      if (isDemoMode) {
+        const p = readDemoProgress();
+        writeDemoProgress({ ...p, hintsUsed: 1 });
+        setHintsUsed(1);
+      } else {
+        await recordHintUsed(userId);
+        setHintsUsed(1);
+      }
     }
   };
 
   const handleBookmark = async () => {
-    if (isDemoMode) return;
+    if (isDemoMode) {
+      notify("Sign in to save bookmarks.");
+      return;
+    }
     if (bookmarkId) {
       await removeBookmark(userId, bookmarkId);
       setBookmarkId(null);
+      notify("Bookmark removed.");
     } else {
       const id = await addBookmark(userId, { question, hint, difficulty, topic, company: selCompany });
-      setBookmarkId(id);
+      if (id) {
+        setBookmarkId(id);
+        notify("Question bookmarked.");
+      } else {
+        notify("Couldn't save bookmark. Try again.");
+      }
     }
   };
 
@@ -274,7 +377,7 @@ export default function DashboardPremium({ user, onStreakChange }) {
                 PrepFlow AI
               </div>
               <span style={{ padding: "6px 10px", borderRadius: 999, background: "var(--orange-muted)", border: "1px solid var(--orange-border)", color: "var(--orange)", fontWeight: 900, fontSize: 12 }}>
-                EdTech Daily Challenge
+                Daily Coding Challenge
               </span>
             </div>
             <div style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", marginTop: 4 }}>
@@ -293,7 +396,7 @@ export default function DashboardPremium({ user, onStreakChange }) {
           {!loading && !error && (
             <div className="pf-timer">
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 900 }}>
+                <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 900, whiteSpace: "nowrap" }}>
                   {solved ? "✅ Solved in" : timerOn ? "⏱ Solving" : "⏸ Paused"}
                 </span>
                 <span style={{ fontFamily: "monospace", fontSize: 17, fontWeight: 980, color: solved ? "var(--green)" : "var(--orange)", letterSpacing: "1px" }}>
@@ -301,7 +404,13 @@ export default function DashboardPremium({ user, onStreakChange }) {
                 </span>
               </div>
               {!solved && (
-                <button className="btn-icon" onClick={() => setTimerOn((a) => !a)} style={{ width: 28, height: 28 }}>
+                <button
+                  className="btn-icon"
+                  onClick={() => setTimerOn((a) => !a)}
+                  aria-label={timerOn ? "Pause timer" : "Resume timer"}
+                  title={timerOn ? "Pause timer" : "Resume timer"}
+                  style={{ width: 28, height: 28 }}
+                >
                   {timerOn ? "⏸" : "▶"}
                 </button>
               )}
@@ -374,7 +483,7 @@ export default function DashboardPremium({ user, onStreakChange }) {
             >
               <div style={{ fontSize: 34, marginBottom: 12 }}>⚠️</div>
               <div style={{ color: "var(--red)", fontWeight: 900, marginBottom: 14, fontSize: 13 }}>{error}</div>
-              <button className="btn btn-outline" onClick={() => loadData()}>
+              <button className="btn btn-outline" onClick={() => loadData(selTopic, selCompany)}>
                 ↺ Retry
               </button>
             </motion.div>
@@ -399,18 +508,11 @@ export default function DashboardPremium({ user, onStreakChange }) {
                 />
 
                 <AnswerPanel
+                  key={question}
                   question={question}
                   userId={isDemoMode ? null : userId}
                   solved={solved}
-                  onSolved={() => {
-                    setSolved(true);
-                    setTimerOn(false);
-                    setStreak((s) => {
-                      const n = s + 1;
-                      onStreakChange?.(n);
-                      return n;
-                    });
-                  }}
+                  onSolved={handleAiSolved}
                 />
 
                 <AnimatePresence initial={false}>
@@ -443,7 +545,12 @@ export default function DashboardPremium({ user, onStreakChange }) {
           )}
         </AnimatePresence>
       </div>
+
+      {toast && (
+        <div className="pf-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
-

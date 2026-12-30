@@ -1,79 +1,91 @@
 // src/Backend/services/messagingService.js
-/* SETUP: before this works in production —
-  1. Go to Firebase Console → Project Settings → Cloud Messaging → Web Push certificates
-  2. Generate a key pair, copy the public key
-  3. Add to Vercel: Settings → Environment Variables
-        Key:   VITE_FCM_VAPID_KEY
-        Value: <your key pair>
-  4. FCM only works on HTTPS — Vercel handles this automatically
+/* SETUP: before push notifications work in production —
+   1. Go to Firebase Console → Project Settings → Cloud Messaging → Web Push certificates
+   2. Generate a key pair, copy the public key
+   3. Add to Vercel (and local .env): VITE_FCM_VAPID_KEY=<your key>
+   4. FCM only works on HTTPS — Vercel handles this automatically
 */
 
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
-import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
-import { db } from './firebase';
-import app from './firebase'; // Existing initialized app
+import { doc, setDoc, arrayUnion } from 'firebase/firestore';
+import app, { db } from './firebase';
 
-let messaging = null;
+let messagingPromise = null;
 
-// Initialize conditionally due to browser support (e.g. Safari incognito might fail)
-isSupported().then((supported) => {
-  if (supported) {
-    messaging = getMessaging(app);
+// Lazily and safely resolve the messaging instance once (avoids init race conditions).
+function getMessagingInstance() {
+  if (!messagingPromise) {
+    messagingPromise = isSupported()
+      .then((supported) => (supported ? getMessaging(app) : null))
+      .catch(() => null);
   }
-}).catch(() => {
-  console.log("FCM is not supported in this browser environment.");
-});
+  return messagingPromise;
+}
+
+export function isNotificationsConfigured() {
+  return Boolean(import.meta.env.VITE_FCM_VAPID_KEY);
+}
 
 /**
- * Requests notification permission and returns FCM token
- * @returns {Promise<string|null>} Token if granted, null if denied or unsupported
+ * Requests notification permission and returns an FCM token.
+ * Should be called from a user gesture (button click), never on page load.
+ * @returns {Promise<string|null>}
  */
 export async function requestNotificationPermission() {
+  const vapidKey = import.meta.env.VITE_FCM_VAPID_KEY;
+  if (!vapidKey || typeof Notification === 'undefined') return null;
+
+  const messaging = await getMessagingInstance();
   if (!messaging) return null;
+
   try {
     const permission = await Notification.requestPermission();
-    if (permission === 'granted') {
-      const token = await getToken(messaging, {
-        vapidKey: import.meta.env.VITE_FCM_VAPID_KEY
-      });
-      return token;
-    }
-    return null;
+    if (permission !== 'granted') return null;
+    return await getToken(messaging, { vapidKey });
   } catch (error) {
-    console.warn("Notification permission request failed (soft catch):", error);
+    console.warn('Notification permission request failed (soft catch):', error);
     return null;
   }
 }
 
-/**
- * Saves FCM token to user document
- * @param {string} userId - Firebase Auth UID
- * @param {string} token - FCM Token
- */
+/** Saves an FCM token on the user document (creates the doc if missing). */
 export async function saveFCMToken(userId, token) {
   if (!userId || !token) return;
-  const userRef = doc(db, 'users', userId);
   try {
-    await updateDoc(userRef, {
-      fcmTokens: arrayUnion(token)
-    });
+    await setDoc(
+      doc(db, 'users', userId),
+      { fcmTokens: arrayUnion(token) },
+      { merge: true }
+    );
   } catch (err) {
-    console.error("Failed to save FCM token to user doc:", err);
+    console.error('Failed to save FCM token to user doc:', err);
   }
 }
 
-/**
- * Registers a foreground message handler
- * @param {Function} callback - Callback function for messages
- */
+/** Registers a foreground message handler. Returns an unsubscribe function. */
 export function onForegroundMessage(callback) {
-  if (!messaging) return () => {};
-  try {
-    return onMessage(messaging, (payload) => {
-      callback(payload);
-    });
-  } catch (err) {
-    console.warn("Failed to set onMessage listener:", err);
-    return () => {};
-  }
+  let active = true;
+  let unsub = () => {};
+
+  getMessagingInstance()
+    .then((messaging) => {
+      if (!active || !messaging) return;
+      try {
+        unsub = onMessage(messaging, (payload) => {
+          if (active) callback(payload);
+        });
+      } catch (err) {
+        console.warn('Failed to set onMessage listener:', err);
+      }
+    })
+    .catch(() => {});
+
+  return () => {
+    active = false;
+    try {
+      unsub();
+    } catch {
+      // ignore
+    }
+  };
 }

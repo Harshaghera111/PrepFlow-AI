@@ -49,6 +49,7 @@ function QuestionCard({
               whileTap={{ scale: 0.98 }}
               className="btn-icon"
               onClick={onBookmark}
+              aria-label={bookmarkId ? "Remove bookmark" : "Bookmark this question"}
               title={bookmarkId ? "Remove bookmark" : "Bookmark this question"}
               style={{ color: bookmarkId ? "var(--yellow)" : "var(--text-3)" }}
             >

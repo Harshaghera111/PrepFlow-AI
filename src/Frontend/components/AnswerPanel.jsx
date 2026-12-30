@@ -7,11 +7,11 @@ const LANGS = ["javascript", "python", "java", "cpp", "typescript"];
 const LANG_LABEL = { javascript: "JavaScript", python: "Python", java: "Java", cpp: "C++", typescript: "TypeScript" };
 const LANG_EXT   = { javascript: "js", python: "py", java: "java", cpp: "cpp", typescript: "ts" };
 const STARTERS   = {
-  javascript: "// Write your solution here\nfunction solution() {\n  \n}",
-  python:     "# Write your solution here\ndef solution():\n    pass",
-  java:       "// Write your solution here\npublic class Solution {\n    public void solve() {\n        \n    }\n}",
-  cpp:        "#include <bits/stdc++.h>\nusing namespace std;\n\nvoid solution() {\n    \n}",
-  typescript: "// Write your solution here\nfunction solution(): void {\n  \n}",
+  javascript: "// Write your solution here\nfunction solution() {\n  \n}\n\nconsole.log(solution());",
+  python:     "# Write your solution here\ndef solution():\n    pass\n\nprint(solution())",
+  java:       "// Write your solution here\npublic class Solution {\n    public static void main(String[] args) {\n        System.out.println(\"Hello, PrepFlow!\");\n    }\n}",
+  cpp:        "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    cout << \"Hello, PrepFlow!\" << endl;\n    return 0;\n}",
+  typescript: "// Write your solution here\nfunction solution(): void {\n  \n}\n\nconsole.log(solution());",
 };
 
 function AnswerPanel({ question, onSolved }) {
@@ -27,22 +27,29 @@ function AnswerPanel({ question, onSolved }) {
   const changeLang = l => { setLang(l); setCode(STARTERS[l]); setOutput(null); };
 
   const handleTab = e => {
-    if (e.key !== "Tab") return;
-    e.preventDefault();
-    const { selectionStart: s, selectionEnd: en, value: v } = e.target;
-    const nv = v.slice(0, s) + "  " + v.slice(en);
-    e.target.value = nv; e.target.selectionStart = e.target.selectionEnd = s + 2;
-    setCode(nv);
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const { selectionStart: s, selectionEnd: en, value: v } = e.target;
+      const nv = v.slice(0, s) + "  " + v.slice(en);
+      e.target.value = nv; e.target.selectionStart = e.target.selectionEnd = s + 2;
+      setCode(nv);
+      return;
+    }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      handleCheck();
+    }
   };
 
   const handleRun = async () => {
-    if (!code.trim()) return;
+    if (!code.trim() || running) return;
     setRunning(true); setOutput(null);
     setOutput(await runCode(code, lang));
     setRunning(false);
   };
 
   const handleCheck = async () => {
+    if (checking) return;
     const answer = mode === "code" ? code : text;
     if (!answer.trim()) return;
     setChecking(true); setResult(null);
@@ -73,7 +80,7 @@ function AnswerPanel({ question, onSolved }) {
         {/* Mode switch */}
         <div style={{ display: "flex", background: "var(--bg-elevated)", border: "1px solid var(--border)", borderRadius: "6px", overflow: "hidden", padding: "2px", gap: "2px", flexWrap: "wrap", justifyContent: "center" }}>
           {["code", "english"].map(m => (
-            <button key={m} onClick={() => setMode(m)} style={{
+            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} style={{
               padding: "5px 13px", border: "none", cursor: "pointer",
               fontFamily: "Inter, sans-serif", fontSize: "12px", fontWeight: 600,
               borderRadius: "5px",
@@ -91,10 +98,10 @@ function AnswerPanel({ question, onSolved }) {
       {mode === "code" && (
         <>
           {/* Language bar */}
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 18px", borderBottom: "1px solid var(--border)", background: "rgba(0,0,0,0.15)", flexWrap: "wrap", rowGap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 18px", borderBottom: "1px solid var(--border)", background: "var(--glass-inset-bg)", flexWrap: "wrap", rowGap: 8 }}>
             <span style={{ fontSize: "10px", fontWeight: 700, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.8px", marginRight: "6px" }}>Language</span>
             {LANGS.map(l => (
-              <button key={l} onClick={() => changeLang(l)} style={{
+              <button key={l} onClick={() => changeLang(l)} aria-pressed={lang === l} style={{
                 padding: "4px 11px", borderRadius: "5px", cursor: "pointer",
                 fontFamily: "Inter, sans-serif", fontSize: "12px", fontWeight: 600,
                 border: `1px solid ${lang === l ? "var(--orange-border)" : "var(--border)"}`,
@@ -124,6 +131,8 @@ function AnswerPanel({ question, onSolved }) {
                 onChange={e => setCode(e.target.value)}
                 onKeyDown={handleTab}
                 spellCheck={false}
+                aria-label={`Code editor (${LANG_LABEL[lang]})`}
+                placeholder={`Write your ${LANG_LABEL[lang]} solution here...`}
               />
             </div>
           </div>
@@ -157,6 +166,7 @@ function AnswerPanel({ question, onSolved }) {
           <textarea
             value={text}
             onChange={e => setText(e.target.value)}
+            aria-label="Describe your approach in plain English"
             placeholder="e.g. I'd use a hash map to store each element's index. Then iterate through the array and check if target minus current element exists in the map..."
             style={{
               width: "100%", minHeight: "160px", padding: "13px",
@@ -172,13 +182,13 @@ function AnswerPanel({ question, onSolved }) {
       )}
 
       {/* ─ Action bar ─ */}
-      <div className="pf-answer-actionbar" style={{ display: "flex", gap: "8px", padding: "12px 18px", borderTop: "1px solid var(--border)", background: "rgba(0,0,0,0.1)" }}>
+      <div className="pf-answer-actionbar" style={{ display: "flex", gap: "8px", padding: "12px 18px", borderTop: "1px solid var(--border)", background: "var(--glass-inset-bg)" }}>
         {mode === "code" && (
-          <button className="btn btn-outline btn-sm" onClick={handleRun} disabled={running || !code.trim()}>
+          <button className="btn btn-outline btn-sm" onClick={handleRun} disabled={running || checking || !code.trim()}>
             {running ? "Running..." : "▶ Run Code"}
           </button>
         )}
-        <button className="btn btn-orange btn-sm" onClick={handleCheck} disabled={checking || (mode === "code" ? !code.trim() : !text.trim())}>
+        <button className="btn btn-orange btn-sm" onClick={handleCheck} disabled={checking || running || (mode === "code" ? !code.trim() : !text.trim())}>
           {checking ? "⏳ Checking..." : "⚡ Check Answer"}
         </button>
       </div>
@@ -192,7 +202,7 @@ function AnswerPanel({ question, onSolved }) {
           </div>
           <p style={{ color: "var(--text-2)", fontSize: "13px", lineHeight: "1.7" }}>{result.feedback}</p>
           {result.suggestion && (
-            <div style={{ marginTop: "10px", paddingTop: "10px", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+            <div style={{ marginTop: "10px", paddingTop: "10px", borderTop: "1px solid var(--border)" }}>
               <p style={{ fontSize: "12px", color: "var(--text-3)", lineHeight: "1.6" }}>
                 💡 <strong style={{ color: "var(--text-2)" }}>Tip:</strong> {result.suggestion}
               </p>

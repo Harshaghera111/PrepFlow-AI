@@ -14,35 +14,34 @@ export const TaskCardSkeleton = () => (
   <div className="card skeleton" style={{ minHeight: '80px' }} />
 );
 
+const PRIORITY_COLORS = {
+  low: 'var(--green)',
+  medium: 'var(--yellow)',
+  high: 'var(--orange)',
+  critical: 'var(--red)',
+};
+
+const TYPE_STYLES = {
+  assignment: { bg: 'var(--blue-muted)', color: 'var(--blue)', border: 'var(--blue-border)' },
+  study: { bg: 'var(--green-muted)', color: 'var(--green)', border: 'var(--green-border)' },
+  hackathon: { bg: 'var(--orange-muted)', color: 'var(--orange)', border: 'var(--orange-border)' },
+  event: { bg: 'var(--blue-muted)', color: 'var(--blue)', border: 'var(--blue-border)' },
+  holiday: { bg: 'var(--bg-elevated)', color: 'var(--text-3)', border: 'var(--border)' },
+};
+
 export default function TaskCard({ task, loading, onStatusToggle, onDelete }) {
   if (loading) {
     return <TaskCardSkeleton />;
   }
 
-  const priorityColors = {
-    low: 'bg-[var(--green)]',
-    medium: 'bg-[var(--yellow)]',
-    high: 'bg-[var(--orange)]',
-    critical: 'bg-[var(--red)] ring-2 ring-red-200 animate-pulse'
-  };
-  
-  const typeStyles = {
-    assignment: 'bg-blue-50 text-blue-600 border border-blue-100',
-    study: 'bg-green-50 text-green-600 border border-green-100',
-    hackathon: 'bg-orange-50 text-orange-500 border border-orange-100',
-    event: 'bg-purple-50 text-purple-600 border border-purple-100',
-    holiday: 'bg-zinc-100 text-zinc-500 border border-zinc-200'
-  };
-
   const priority = getEffectivePriority(task);
-  const pStyle = priorityColors[priority] || 'bg-zinc-400';
-  const tStyle = typeStyles[task.type?.toLowerCase()] || typeStyles.holiday;
+  const priorityColor = PRIORITY_COLORS[priority] || 'var(--text-3)';
+  const typeStyle = TYPE_STYLES[String(task.type || '').toLowerCase()] || TYPE_STYLES.holiday;
 
   const isCompleted = task.status === 'completed';
   const isMissed = task.status === 'missed';
 
-  const d = task.deadline?.toDate ? task.deadline.toDate() : new Date(task.deadline * 1000 || task.deadline);
-  const isDueSoon = (d.getTime() - Date.now()) < 24 * 3600 * 1000 && (d.getTime() - Date.now()) > 0;
+  const deadline = task.deadline?.toDate ? task.deadline.toDate() : new Date(task.deadline);
 
   return (
     <div className={`card ${isMissed ? 'card-accent-red' : ''}`} style={{ opacity: isCompleted ? 0.6 : 1 }}>
@@ -51,30 +50,41 @@ export default function TaskCard({ task, loading, onStatusToggle, onDelete }) {
           {/* Completion toggle */}
           <button
             onClick={onStatusToggle}
+            aria-label={isCompleted ? `Mark "${task.title}" as pending` : `Mark "${task.title}" as completed`}
+            title={isCompleted ? 'Mark as pending' : 'Mark as completed'}
             style={{
               width: '18px', height: '18px', borderRadius: '50%', marginTop: '2px',
               border: `2px solid ${isCompleted ? 'var(--green)' : 'var(--border-strong)'}`,
               background: isCompleted ? 'var(--green)' : 'transparent',
               cursor: 'pointer', flexShrink: 0,
-              display: 'flex', alignItems: 'center', justifyContent: 'center'
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              padding: 0,
             }}
           >
-            {isCompleted && <span style={{ color: '#fff', fontSize: '10px' }}>✓</span>}
+            {isCompleted && <span style={{ color: '#fff', fontSize: '10px', lineHeight: 1 }}>✓</span>}
           </button>
 
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <h4 style={{
               fontSize: '14px', fontWeight: 600, color: 'var(--text-1)', margin: 0,
-              textDecoration: isCompleted ? 'line-through' : 'none'
+              textDecoration: isCompleted ? 'line-through' : 'none',
+              wordBreak: 'break-word',
             }}>
               {task.title}
             </h4>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
-              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${tStyle}`}>{task.type}</span>
-              {task.deadline && !isCompleted && <ReminderBadge deadline={d} />}
+              <span style={{
+                fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 999,
+                background: typeStyle.bg, color: typeStyle.color, border: `1px solid ${typeStyle.border}`,
+              }}>
+                {task.type}
+              </span>
+              {task.deadline && !isCompleted && <ReminderBadge deadline={deadline} />}
               {isMissed && (
-                <span style={{ fontSize: '11px', color: 'var(--red)', fontWeight: 600 }}>Missed ({task.missedCount})</span>
+                <span style={{ fontSize: '11px', color: 'var(--red)', fontWeight: 600 }}>
+                  Missed{task.missedCount > 0 ? ` (${task.missedCount})` : ''}
+                </span>
               )}
             </div>
 
@@ -87,8 +97,18 @@ export default function TaskCard({ task, loading, onStatusToggle, onDelete }) {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-          <div className={`w-2 h-2 rounded-full ${pStyle}`} title={`Priority: ${priority}`}></div>
-          <button className="btn-icon" onClick={onDelete} title="Delete">✕</button>
+          <div
+            style={{ width: 8, height: 8, borderRadius: '50%', background: priorityColor }}
+            title={`Priority: ${priority}`}
+          />
+          <button
+            className="btn-icon"
+            onClick={onDelete}
+            aria-label={`Delete task "${task.title}"`}
+            title="Delete"
+          >
+            ✕
+          </button>
         </div>
       </div>
     </div>

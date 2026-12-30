@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 @import "tailwindcss";
 
 /* ─── Design System — Dark Mode (default) ───────────────────────────────── */
@@ -18,10 +17,29 @@
   --border:        #3a3a3a;
   --border-strong: #4a4a4a;
 
-  /* Text */
+  /* Text (text-3 kept at >= 4.5:1 contrast on card surfaces) */
   --text-1: #eff1f6;
-  --text-2: #9ca3af;
-  --text-3: #6b7280;
+  --text-2: #a7afbd;
+  --text-3: #8b93a3;
+
+  /* Glass surfaces (used by landing + dashboard) */
+  --glass-bg:            rgba(255, 255, 255, 0.045);
+  --glass-bg-soft:       rgba(255, 255, 255, 0.04);
+  --glass-bg-strong:     rgba(255, 255, 255, 0.07);
+  --glass-border:        rgba(255, 255, 255, 0.10);
+  --glass-border-strong: rgba(255, 255, 255, 0.16);
+  --glass-shadow:        0 20px 70px rgba(0, 0, 0, 0.35);
+  --glass-inset-bg:      rgba(0, 0, 0, 0.18);
+  --glass-inset-border:  rgba(255, 255, 255, 0.10);
+  --nav-glass-bg:        rgba(11, 11, 15, 0.62);
+  --landing-bg:
+    radial-gradient(900px 450px at 10% 10%, rgba(255, 161, 22, 0.18) 0%, rgba(0, 0, 0, 0) 60%),
+    radial-gradient(700px 420px at 80% 20%, rgba(59, 130, 246, 0.14) 0%, rgba(0, 0, 0, 0) 62%),
+    linear-gradient(180deg, #0b0b0f 0%, var(--bg) 55%, var(--bg) 100%);
+  --dashboard-bg:
+    radial-gradient(900px 520px at 20% -10%, rgba(255, 161, 22, 0.18) 0%, rgba(0, 0, 0, 0) 60%),
+    radial-gradient(760px 460px at 100% 0%, rgba(59, 130, 246, 0.14) 0%, rgba(0, 0, 0, 0) 55%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, var(--bg) 30%);
 
   /* Primary accent — orange */
   --orange:        #ffa116;
@@ -66,7 +84,25 @@
 
   --text-1: #0f172a;
   --text-2: #475569;
-  --text-3: #94a3b8;
+  --text-3: #64748b;
+
+  --glass-bg:            rgba(255, 255, 255, 0.72);
+  --glass-bg-soft:       rgba(255, 255, 255, 0.58);
+  --glass-bg-strong:     rgba(255, 255, 255, 0.88);
+  --glass-border:        rgba(15, 23, 42, 0.08);
+  --glass-border-strong: rgba(15, 23, 42, 0.16);
+  --glass-shadow:        0 18px 50px rgba(15, 23, 42, 0.08);
+  --glass-inset-bg:      rgba(15, 23, 42, 0.04);
+  --glass-inset-border:  rgba(15, 23, 42, 0.08);
+  --nav-glass-bg:        rgba(255, 255, 255, 0.78);
+  --landing-bg:
+    radial-gradient(900px 450px at 10% 10%, rgba(249, 115, 22, 0.14) 0%, rgba(255, 255, 255, 0) 60%),
+    radial-gradient(700px 420px at 80% 20%, rgba(59, 130, 246, 0.10) 0%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, #fbfcff 0%, var(--bg) 55%, var(--bg) 100%);
+  --dashboard-bg:
+    radial-gradient(900px 520px at 20% -10%, rgba(249, 115, 22, 0.12) 0%, rgba(255, 255, 255, 0) 60%),
+    radial-gradient(760px 460px at 100% 0%, rgba(59, 130, 246, 0.10) 0%, rgba(255, 255, 255, 0) 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, var(--bg) 30%);
 
   --orange:        #f97316;
   --orange-hover:  #ea6c00;
@@ -372,18 +408,12 @@ body {
 /* ─── Premium Layout (Glass/Glow) ───────────────────────────────────────── */
 .pf-landing-bg {
   position: relative;
-  background:
-    radial-gradient(900px 450px at 10% 10%, rgba(255,161,22,0.18) 0%, rgba(0,0,0,0) 60%),
-    radial-gradient(700px 420px at 80% 20%, rgba(59,130,246,0.14) 0%, rgba(0,0,0,0) 62%),
-    linear-gradient(180deg, #0b0b0f 0%, var(--bg) 55%, var(--bg) 100%);
+  background: var(--landing-bg);
 }
 
 .pf-dashboard-bg {
   position: relative;
-  background:
-    radial-gradient(900px 520px at 20% -10%, rgba(255,161,22,0.18) 0%, rgba(0,0,0,0) 60%),
-    radial-gradient(760px 460px at 100% 0%, rgba(59,130,246,0.14) 0%, rgba(0,0,0,0) 55%),
-    linear-gradient(180deg, rgba(0,0,0,0) 0%, var(--bg) 30%);
+  background: var(--dashboard-bg);
   padding: 28px 16px 80px;
 }
 
@@ -393,11 +423,53 @@ body {
 }
 
 .pf-glass-card {
-  background: rgba(255,255,255,0.045) !important;
-  border: 1px solid rgba(255,255,255,0.10) !important;
+  background: var(--glass-bg) !important;
+  border: 1px solid var(--glass-border) !important;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 20px 70px rgba(0,0,0,0.35);
+  box-shadow: var(--glass-shadow);
+}
+
+.pf-nav-glass {
+  background: var(--nav-glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.pf-glass-btn {
+  background: var(--glass-bg-strong);
+  border: 1px solid var(--glass-border-strong);
+  color: var(--text-1);
+  transition: all 0.15s ease;
+}
+.pf-glass-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--glass-border-strong);
+}
+
+.pf-hero-glass,
+.pf-cta-strip {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--glass-shadow);
+}
+
+.pf-feature-card {
+  background: var(--glass-bg-soft);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.pf-features-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
 }
 
 .pf-dashboard-header {
@@ -416,8 +488,8 @@ body {
   gap: 14px;
   padding: 10px 12px;
   border-radius: 14px;
-  background: rgba(0,0,0,0.18);
-  border: 1px solid rgba(255,255,255,0.10);
+  background: var(--glass-inset-bg);
+  border: 1px solid var(--glass-inset-border);
 }
 
 .pf-filters {
@@ -589,5 +661,110 @@ body {
   .pf-answer-actionbar .btn {
     width: 100%;
     justify-content: center;
+  }
+}
+
+/* ─── Progress page responsive grids ─────────────────────────────────────── */
+.pf-progress-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.pf-progress-panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+@media (max-width: 900px) {
+  .pf-progress-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 768px) {
+  .pf-progress-panels {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ─── Navbar mobile polish ───────────────────────────────────────────────── */
+.pf-nav-signout {
+  height: 34px;
+}
+@media (max-width: 640px) {
+  .pf-nav-signout {
+    height: 44px;
+  }
+  .pf-nav-demo {
+    display: none !important;
+  }
+  .pf-nav-streak {
+    display: none !important;
+  }
+}
+
+/* ─── Pulse page buttons ─────────────────────────────────────────────────── */
+.pf-pulse-add-btn {
+  display: inline-flex;
+}
+.pf-pulse-fab {
+  display: none;
+}
+@media (max-width: 640px) {
+  .pf-pulse-add-btn {
+    display: none !important;
+  }
+  .pf-pulse-fab {
+    display: flex !important;
+  }
+}
+
+/* ─── Toast ──────────────────────────────────────────────────────────────── */
+.pf-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 400;
+  max-width: min(92vw, 420px);
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  animation: fadeInUp 0.22s ease forwards;
+}
+
+/* ─── Demo button hover ──────────────────────────────────────────────────── */
+.pf-demo-btn:hover {
+  background: var(--bg-card) !important;
+  border-color: var(--orange-border) !important;
+  color: var(--orange) !important;
+}
+
+/* ─── Focus visibility (keyboard accessibility) ──────────────────────────── */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+/* ─── Reduced motion ─────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

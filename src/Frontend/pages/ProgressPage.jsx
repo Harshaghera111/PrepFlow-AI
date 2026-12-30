@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { getAllDays, getBookmarks, removeBookmark } from "../../Backend/services/db";
+import { getLocalDateKey, parseDateKey, addDays } from "../../Backend/services/dateUtils";
 import Spinner from "../components/Spinner";
 
 const DIFF_MAP = {
@@ -10,27 +11,71 @@ const DIFF_MAP = {
   Hard:   { bg: "var(--red-muted)",    color: "var(--red)",    border: "rgba(239,71,67,0.25)" },
 };
 
-function ProgressPage({ user }) {
-  const [days, setDays]           = useState([]);
+function computeCurrentStreak(solvedDates) {
+  const set = new Set(solvedDates);
+  const today = new Date();
+  let cursor = today;
+  if (!set.has(getLocalDateKey(cursor))) {
+    cursor = addDays(today, -1);
+    if (!set.has(getLocalDateKey(cursor))) return 0;
+  }
+  let streak = 0;
+  while (set.has(getLocalDateKey(cursor))) {
+    streak += 1;
+    cursor = addDays(cursor, -1);
+  }
+  return streak;
+}
+
+function computeBestStreak(solvedDates) {
+  const sorted = [...new Set(solvedDates)].sort();
+  let best = 0;
+  let cur = 0;
+  let prev = null;
+  for (const dt of sorted) {
+    if (prev) {
+      const diff = Math.round((parseDateKey(dt) - parseDateKey(prev)) / 86400000);
+      cur = diff === 1 ? cur + 1 : 1;
+    } else {
+      cur = 1;
+    }
+    best = Math.max(best, cur);
+    prev = dt;
+  }
+  return best;
+}
+
+function ProgressPage({ user, demoMode = false }) {
+  const [days, setDays] = useState([]);
   const [bookmarks, setBookmarks] = useState([]);
-  const [loading, setLoading]     = useState(true);
+  const [loading, setLoading] = useState(true);
   const userId = user?.uid;
 
   useEffect(() => {
     if (!userId) return;
+    let active = true;
     (async () => {
       const [d, b] = await Promise.all([getAllDays(userId), getBookmarks(userId)]);
-      setDays(d); setBookmarks(b); setLoading(false);
+      if (!active) return;
+      setDays(d);
+      setBookmarks(b);
+      setLoading(false);
     })();
+    return () => {
+      active = false;
+    };
   }, [userId]);
 
-  if (!userId) {
+  if (demoMode || !userId) {
     return (
       <div style={{ minHeight: "70vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "40px" }}>
-        <div className="card" style={{ textAlign: "center", padding: "48px 40px", maxWidth: "380px" }}>
-          <div style={{ fontSize: "40px", marginBottom: "14px" }}>🔒</div>
-          <h2 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-1)", marginBottom: "8px" }}>Login to track progress</h2>
-          <p style={{ fontSize: "13px", color: "var(--text-3)" }}>Create a free account to save your streak and see your heatmap.</p>
+        <div className="card" style={{ textAlign: "center", padding: "48px 40px", maxWidth: "400px" }}>
+          <div style={{ fontSize: "40px", marginBottom: "14px" }}>📊</div>
+          <h1 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-1)", marginBottom: "8px" }}>Progress is saved with an account</h1>
+          <p style={{ fontSize: "13px", color: "var(--text-3)", lineHeight: 1.7 }}>
+            You&apos;re in demo mode, so nothing is stored. Use <strong>Exit demo</strong> in the top bar and sign in
+            with your account to save your streak, heatmap, and bookmarks.
+          </p>
         </div>
       </div>
     );
@@ -44,23 +89,28 @@ function ProgressPage({ user }) {
     );
   }
 
-  const solved  = days.filter(d => d.solved);
-  const total   = solved.length;
-  const sorted  = solved.map(d => d.date).sort();
-  let best = 0, cur = 0, prev = null;
-  for (const dt of sorted) {
-    if (prev) { const diff = (new Date(dt) - new Date(prev)) / 86400000; cur = diff === 1 ? cur + 1 : 1; }
-    else { cur = 1; }
-    best = Math.max(best, cur); prev = dt;
-  }
+  const solved = days.filter((d) => d.solved);
+  const solvedDates = solved.map((d) => d.date);
+  const total = solved.length;
+  const cur = computeCurrentStreak(solvedDates);
+  const best = computeBestStreak(solvedDates);
+  const currentYear = String(new Date().getFullYear());
+  const solvedThisYear = solvedDates.filter((d) => String(d).startsWith(currentYear)).length;
 
   const topicMap = {};
-  days.forEach(d => { if (d.solved && d.topic) topicMap[d.topic] = (topicMap[d.topic] || 0) + 1; });
+  days.forEach((d) => {
+    if (d.solved && d.topic) topicMap[d.topic] = (topicMap[d.topic] || 0) + 1;
+  });
   const topicList = Object.entries(topicMap).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const maxT = Math.max(...topicList.map(e => e[1]), 1);
+  const maxT = Math.max(...topicList.map((e) => e[1]), 1);
 
   const heatmap = buildHeatmap(days);
-  const handleRemove = async id => { await removeBookmark(userId, id); setBookmarks(b => b.filter(x => x.id !== id)); };
+  const handleRemove = async (id) => {
+    await removeBookmark(userId, id);
+    setBookmarks((b) => b.filter((x) => x.id !== id));
+  };
+
+  const recentSolved = [...solved].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 5);
 
   return (
     <div className="pf-dashboard-bg" style={{ minHeight: "100vh" }}>
@@ -72,11 +122,11 @@ function ProgressPage({ user }) {
         </motion.div>
 
         {/* Stats */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: "10px", marginBottom: "14px" }}>
+        <div className="pf-progress-stats">
           {[
             { emoji: "✅", label: "Total Solved", value: total, color: "var(--green)" },
-            { emoji: "🔥", label: "Current Streak", value: `${cur} days`, color: "var(--orange)" },
-            { emoji: "🏆", label: "Best Streak", value: `${best} days`, color: "var(--yellow)" },
+            { emoji: "🔥", label: "Current Streak", value: `${cur} ${cur === 1 ? "day" : "days"}`, color: "var(--orange)" },
+            { emoji: "🏆", label: "Best Streak", value: `${best} ${best === 1 ? "day" : "days"}`, color: "var(--yellow)" },
             { emoji: "🔖", label: "Bookmarked", value: bookmarks.length, color: "var(--blue)" },
           ].map(({ emoji, label, value, color }) => (
             <div key={label} className="card card-accent-orange" style={{ borderLeftColor: color, padding: "16px 18px" }}>
@@ -96,7 +146,7 @@ function ProgressPage({ user }) {
               <span style={{ fontSize: "16px" }}>📅</span>
               Contribution Calendar
             </div>
-            <span style={{ fontSize: "12px", color: "var(--text-3)" }}>{total} days solved this year</span>
+            <span style={{ fontSize: "12px", color: "var(--text-3)" }}>{solvedThisYear} days solved in {currentYear}</span>
           </div>
           <Heatmap data={heatmap} />
           <div style={{ display: "flex", alignItems: "center", gap: "4px", marginTop: "12px", justifyContent: "flex-end" }}>
@@ -108,7 +158,7 @@ function ProgressPage({ user }) {
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+        <div className="pf-progress-panels">
           {/* Topics */}
           <div className="card card-accent-orange">
             <div className="section-title" style={{ marginBottom: "16px" }}>
@@ -134,16 +184,16 @@ function ProgressPage({ user }) {
             <div className="section-title" style={{ marginBottom: "16px" }}>
               <span style={{ fontSize: "15px" }}>🕐</span> Recent Activity
             </div>
-            {solved.length === 0 ? (
+            {recentSolved.length === 0 ? (
               <p style={{ fontSize: "13px", color: "var(--text-3)" }}>No activity yet. Solve your first question!</p>
             ) : (
-              [...solved].reverse().slice(0, 5).map(d => (
-                <div key={d.date} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", borderRadius: "6px", background: "var(--bg-elevated)", marginBottom: "6px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              recentSolved.map((d) => (
+                <div key={d.date} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", borderRadius: "6px", background: "var(--bg-elevated)", marginBottom: "6px", gap: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
                     <div style={{ width: "7px", height: "7px", borderRadius: "50%", background: "var(--green)", flexShrink: 0 }} />
-                    <span style={{ fontSize: "12px", color: "var(--text-2)" }}>{d.topic || "Question"}</span>
+                    <span style={{ fontSize: "12px", color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.topic || "Practice"}</span>
                   </div>
-                  <span style={{ fontSize: "11px", color: "var(--text-3)" }}>{d.date}</span>
+                  <span style={{ fontSize: "11px", color: "var(--text-3)", flexShrink: 0 }}>{d.date}</span>
                 </div>
               ))
             )}
@@ -165,13 +215,20 @@ function ProgressPage({ user }) {
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              {bookmarks.map(bm => {
+              {bookmarks.map((bm) => {
                 const ds = DIFF_MAP[bm.difficulty] || {};
                 return (
                   <div key={bm.id} style={{ padding: "14px 16px", borderRadius: "8px", background: "var(--bg-elevated)", border: "1px solid var(--border)" }}>
                     <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
                       <p style={{ flex: 1, fontSize: "13px", color: "var(--text-1)", lineHeight: "1.65", fontWeight: 500 }}>{bm.question}</p>
-                      <button onClick={() => handleRemove(bm.id)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-3)", fontSize: "14px", flexShrink: 0, padding: "2px" }}>✕</button>
+                      <button
+                        onClick={() => handleRemove(bm.id)}
+                        aria-label="Remove bookmark"
+                        title="Remove bookmark"
+                        style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-3)", fontSize: "14px", flexShrink: 0, padding: "2px 6px" }}
+                      >
+                        ✕
+                      </button>
                     </div>
                     <div style={{ display: "flex", gap: "6px", marginTop: "10px", flexWrap: "wrap", alignItems: "center" }}>
                       {bm.difficulty && <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "4px", background: ds.bg, color: ds.color, border: `1px solid ${ds.border}` }}>{bm.difficulty}</span>}
@@ -192,12 +249,12 @@ function ProgressPage({ user }) {
 
 function buildHeatmap(days) {
   const map = {};
-  days.forEach(d => { map[d.date] = d.solved; });
+  days.forEach((d) => { map[d.date] = d.solved; });
   const today = new Date();
   const result = [];
   for (let i = 363; i >= 0; i--) {
-    const d = new Date(today); d.setDate(today.getDate() - i);
-    const key = d.toISOString().split("T")[0];
+    const d = addDays(today, -i);
+    const key = getLocalDateKey(d);
     result.push({ date: key, solved: !!map[key], dow: d.getDay() });
   }
   return result;
@@ -215,7 +272,7 @@ function Heatmap({ data }) {
   if (week.length) weeks.push(week);
   return (
     <div style={{ overflowX: "auto" }}>
-      <div style={{ display: "flex", gap: "3px" }}>
+      <div style={{ display: "flex", gap: "3px", width: "max-content" }}>
         {weeks.map((wk, wi) => (
           <div key={wi} style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
             {wk.map((d, di) =>

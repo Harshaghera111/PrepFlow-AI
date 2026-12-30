@@ -46,7 +46,7 @@ function getNotificationMessage(task, scenario) {
   return map[scenario];
 }
 
-exports.escalateMissedTasks = onSchedule("every 1 hours", async (event) => {
+exports.escalateMissedTasks = onSchedule("every 1 hours", async () => {
   const now = admin.firestore.Timestamp.now();
   const snapshot = await db.collection("tasks")
     .where("status", "==", "pending")
@@ -74,7 +74,7 @@ exports.escalateMissedTasks = onSchedule("every 1 hours", async (event) => {
   await batch.commit();
 });
 
-exports.sendScheduledReminders = onSchedule("every 15 minutes", async (event) => {
+exports.sendScheduledReminders = onSchedule("every 15 minutes", async () => {
   const now = Date.now();
   const lowerBound = admin.firestore.Timestamp.fromMillis(now - 15 * 60 * 1000);
   const upperBound = admin.firestore.Timestamp.fromMillis(now + 15 * 60 * 1000);
@@ -113,7 +113,7 @@ exports.sendScheduledReminders = onSchedule("every 15 minutes", async (event) =>
   await batch.commit();
 });
 
-exports.onTaskDeadlineReached = onSchedule("every 5 minutes", async (event) => {
+exports.onTaskDeadlineReached = onSchedule("every 5 minutes", async () => {
   const nowMs = Date.now();
   const lowerBound = admin.firestore.Timestamp.fromMillis(nowMs - 5 * 60 * 1000);
   const upperBound = admin.firestore.Timestamp.fromMillis(nowMs + 5 * 60 * 1000);

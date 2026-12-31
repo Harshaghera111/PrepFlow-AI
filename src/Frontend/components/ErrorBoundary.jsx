@@ -1,4 +1,5 @@
 import React from "react";
+import Icon from "./Icon";
 
 // Catches unexpected render errors so users see a friendly recovery screen
 // instead of a blank page.
@@ -19,25 +20,17 @@ export default class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div
-          style={{
-            minHeight: "100vh",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 24,
-            background: "var(--bg)",
-            color: "var(--text-1)",
-            textAlign: "center",
-          }}
-        >
-          <div className="card" style={{ maxWidth: 420, padding: 32 }}>
-            <div style={{ fontSize: 36, marginBottom: 12 }}>😵</div>
-            <h1 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>Something went wrong</h1>
-            <p style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.7, marginBottom: 18 }}>
+        <div className="error-page">
+          <div className="card error-card">
+            <span className="icon-tile red error-icon">
+              <Icon name="alert" size={22} />
+            </span>
+            <h1 className="error-title">Something went wrong</h1>
+            <p className="error-text">
               An unexpected error occurred. Reloading the page usually fixes it.
             </p>
-            <button className="btn btn-orange" onClick={() => window.location.reload()}>
+            <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+              <Icon name="refresh" size={15} />
               Reload PrepFlow
             </button>
           </div>

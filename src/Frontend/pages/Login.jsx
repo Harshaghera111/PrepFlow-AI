@@ -1,4 +1,4 @@
-// Login — Split-panel auth screen with branding sidebar visible on desktop
+// Login — focused auth screen with a student-oriented branding panel
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -7,23 +7,25 @@ import {
   sendPasswordResetEmail,
 } from "firebase/auth";
 import { auth } from "../../Backend/services/firebase";
+import { Brand } from "../components/Brand";
+import Icon from "../components/Icon";
 
 const FEATURES = [
-  ["🎯", "Daily coding questions by topic & company"],
-  ["▶", "Run code in 5 languages — free"],
-  ["🤖", "AI-powered answer evaluation"],
-  ["📅", "GitHub-style streak calendar"],
-  ["📰", "Daily tech news from top sources"],
+  { icon: "target", text: "A focused daily coding question by topic or company" },
+  { icon: "terminal", text: "Write, run and check code in five languages" },
+  { icon: "message", text: "AI feedback on your code or plain-English approach" },
+  { icon: "chart", text: "A streak calendar so your progress is visible" },
+  { icon: "newspaper", text: "Short tech headlines to stay current while you study" },
 ];
 
 const FRIENDLY_ERRORS = {
   "auth/user-not-found": "No account with this email.",
   "auth/wrong-password": "Incorrect password.",
   "auth/email-already-in-use": "Email already registered. Try signing in instead.",
-  "auth/weak-password": "Password must be 6+ characters.",
-  "auth/invalid-email": "Invalid email address.",
+  "auth/weak-password": "Password must be at least 6 characters.",
+  "auth/invalid-email": "Please enter a valid email address.",
   "auth/invalid-credential": "Invalid email or password.",
-  "auth/too-many-requests": "Too many attempts. Try again later.",
+  "auth/too-many-requests": "Too many attempts. Please try again later.",
   "auth/operation-not-allowed": "This sign-in method isn't enabled yet.",
   "auth/popup-closed-by-user": "Sign-in popup was closed. Try again.",
   "auth/popup-blocked": "Your browser blocked the sign-in popup. Allow popups and retry.",
@@ -34,6 +36,7 @@ const FRIENDLY_ERRORS = {
 function Login({ setDemoMode, theme = "dark", onToggleTheme }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -60,7 +63,7 @@ function Login({ setDemoMode, theme = "dark", onToggleTheme }) {
     setError("");
     setInfo("");
     if (!email.trim()) {
-      setError("Enter your email address first, then tap “Forgot password?”.");
+      setError("Enter your email address first, then click “Forgot password?”.");
       return;
     }
     try {
@@ -71,251 +74,184 @@ function Login({ setDemoMode, theme = "dark", onToggleTheme }) {
     }
   };
 
+  const toggleMode = () => {
+    setIsSignUp((v) => !v);
+    setError("");
+    setInfo("");
+  };
+
   return (
-    <div style={{ minHeight: "100vh", display: "flex", background: "var(--bg)", position: "relative" }}>
-      {onToggleTheme && (
-        <button
-          className="btn-icon"
-          onClick={onToggleTheme}
-          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          style={{ position: "absolute", top: 16, right: 16, zIndex: 10 }}
-        >
-          {theme === "dark" ? "☀️" : "🌙"}
-        </button>
-      )}
-
-      {/* ── Left panel — branding (visible on md+ screens via CSS class) ── */}
-      <div
-        className="login-left"
-        style={{
-          flex: 1,
-          background: "var(--nav-bg)",
-          borderRight: "1px solid var(--border)",
-          padding: "60px 48px",
-          flexDirection: "column",
-          justifyContent: "center",
-          gap: "0",
-        }}
-      >
-        {/* Logo */}
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "48px" }}>
-          <div style={{
-            width: "44px", height: "44px", borderRadius: "12px",
-            background: "var(--orange)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: "20px", fontWeight: 900, color: "#1a1a1a",
-            boxShadow: "0 4px 14px rgba(255, 161, 22, 0.4)",
-          }}>
-            P
-          </div>
-          <div>
-            <div style={{ fontSize: "20px", fontWeight: 800, color: "var(--text-1)" }}>
-              PrepFlow <span style={{ color: "var(--orange)" }}>AI</span>
-            </div>
-            <div style={{ fontSize: "12px", color: "var(--text-3)", marginTop: "1px" }}>
-              Your daily interview prep companion
-            </div>
-          </div>
+    <div className="auth-page">
+      {/* Branding panel */}
+      <aside className="auth-aside">
+        <div className="auth-aside-top">
+          <Brand to="/" size={36} />
+          <span className="badge badge-green">Free for students</span>
         </div>
 
-        {/* Headline */}
-        <h2 style={{ fontSize: "30px", fontWeight: 800, color: "var(--text-1)", lineHeight: 1.3, marginBottom: "12px", letterSpacing: "-0.5px" }}>
-          Crack your next<br />
-          <span style={{ color: "var(--orange)" }}>coding interview</span>
-        </h2>
-        <p style={{ fontSize: "14px", color: "var(--text-3)", lineHeight: 1.7, marginBottom: "36px", maxWidth: "320px" }}>
-          A focused, daily-driver platform for placement preparation — AI questions, instant feedback, and a streak system to keep you consistent.
-        </p>
-
-        {/* Feature list */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-          {FEATURES.map(([icon, text]) => (
-            <div key={text} style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
-              <div style={{
-                width: "28px", height: "28px", borderRadius: "7px", flexShrink: 0,
-                background: "var(--orange-muted)", border: "1px solid var(--orange-border)",
-                display: "flex", alignItems: "center", justifyContent: "center", fontSize: "13px",
-              }}>
-                {icon}
-              </div>
-              <span style={{ fontSize: "13px", color: "var(--text-2)", lineHeight: 1.6, paddingTop: "4px" }}>{text}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Note */}
-        <div style={{ marginTop: "48px", padding: "16px 18px", borderRadius: "10px", background: "var(--bg-elevated)", border: "1px solid var(--border)" }}>
-          <p style={{ fontSize: "13px", color: "var(--text-2)", lineHeight: 1.65 }}>
-            🔒 Your streak, solved history, and bookmarks are saved privately to your account.
+        <div>
+          <span className="eyebrow">
+            <Icon name="sparkles" size={13} />
+            Your daily interview prep
+          </span>
+          <h1 className="auth-aside-title">
+            Prepare with purpose.
+            <br />
+            <span className="hero-highlight">Not random practice.</span>
+          </h1>
+          <p className="auth-aside-lead">
+            PrepFlow AI keeps your preparation simple: one clear problem a day, feedback that helps you improve, and a
+            streak that keeps you consistent.
           </p>
+
+          <div className="auth-feature-list">
+            {FEATURES.map((feature) => (
+              <div key={feature.text} className="auth-feature">
+                <span className="icon-tile orange auth-feature-icon" style={{ width: 32, height: 32, borderRadius: 9 }}>
+                  <Icon name={feature.icon} size={15} />
+                </span>
+                <span className="auth-feature-text">{feature.text}</span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
 
-      {/* ── Right panel — auth form ── */}
-      <div style={{
-        flex: 1,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "40px 24px",
-      }}>
-        <div style={{ width: "100%", maxWidth: "390px" }}>
+        <div className="auth-note">
+          <Icon name="shield" size={16} />
+          <span>
+            <strong>Private by default.</strong> Your streak, solved history and bookmarks are saved securely to your
+            account.
+          </span>
+        </div>
+      </aside>
 
-          {/* Logo (mobile only — shown when left panel is hidden) */}
-          <div style={{ marginBottom: "32px" }}>
-            <Link to="/" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "10px", marginBottom: "20px" }}>
-              <div style={{
-                width: "36px", height: "36px", borderRadius: "9px",
-                background: "var(--orange)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: "17px", fontWeight: 900, color: "#1a1a1a",
-                boxShadow: "0 3px 10px rgba(255, 161, 22, 0.35)",
-              }}>P</div>
-              <span style={{ fontSize: "18px", fontWeight: 800, color: "var(--text-1)" }}>
-                PrepFlow <span style={{ color: "var(--orange)" }}>AI</span>
-              </span>
-            </Link>
-            <h1 style={{ fontSize: "22px", fontWeight: 800, color: "var(--text-1)", marginBottom: "5px" }}>
-              {isSignUp ? "Create your account" : "Welcome back"}
-            </h1>
-            <p style={{ fontSize: "13px", color: "var(--text-3)" }}>
-              {isSignUp
-                ? "Start tracking your daily coding practice"
-                : "Continue your coding prep journey"}
-            </p>
+      {/* Form panel */}
+      <main className="auth-main">
+        {onToggleTheme && (
+          <button
+            type="button"
+            className="btn-icon auth-theme-btn"
+            onClick={onToggleTheme}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={17} />
+          </button>
+        )}
+
+        <div className="auth-panel">
+          <div className="auth-mobile-brand">
+            <Brand to="/" size={36} />
           </div>
 
-          {/* Auth form */}
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <div>
-              <label htmlFor="login-email" style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-2)", display: "block", marginBottom: "6px" }}>
+          <h2 className="auth-title">{isSignUp ? "Create your free account" : "Welcome back"}</h2>
+          <p className="auth-subtitle">
+            {isSignUp
+              ? "Start tracking your daily coding practice and build a streak that lasts."
+              : "Sign in to continue your daily practice and keep your progress in sync."}
+          </p>
+
+          <form onSubmit={handleSubmit} className="auth-form">
+            <div className="form-group">
+              <label htmlFor="login-email" className="field-label">
                 Email address
               </label>
-              <input
-                id="login-email"
-                className="auth-input"
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoComplete="email"
-              />
+              <div className="input-wrap">
+                <Icon name="mail" size={16} className="input-icon" />
+                <input
+                  id="login-email"
+                  className="auth-input"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoComplete="email"
+                />
+              </div>
             </div>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-                <label htmlFor="login-password" style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-2)" }}>
+
+            <div className="form-group">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <label htmlFor="login-password" className="field-label" style={{ marginBottom: 0 }}>
                   Password
                 </label>
                 {!isSignUp && (
-                  <button
-                    type="button"
-                    onClick={handleForgotPassword}
-                    style={{
-                      background: "none", border: "none", color: "var(--orange)",
-                      fontWeight: 600, cursor: "pointer", fontSize: "11px",
-                      fontFamily: "Inter, sans-serif", padding: 0,
-                    }}
-                  >
+                  <button type="button" onClick={handleForgotPassword} className="link-btn link-muted">
                     Forgot password?
                   </button>
                 )}
               </div>
-              <input
-                id="login-password"
-                className="auth-input"
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={6}
-                autoComplete={isSignUp ? "new-password" : "current-password"}
-              />
+              <div className="input-wrap">
+                <Icon name="lock" size={16} className="input-icon" />
+                <input
+                  id="login-password"
+                  className="auth-input"
+                  type={showPassword ? "text" : "password"}
+                  placeholder={isSignUp ? "At least 6 characters" : "Enter your password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  autoComplete={isSignUp ? "new-password" : "current-password"}
+                />
+                <button
+                  type="button"
+                  className="input-action"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  title={showPassword ? "Hide password" : "Show password"}
+                >
+                  <Icon name={showPassword ? "eyeOff" : "eye"} size={16} />
+                </button>
+              </div>
+              {isSignUp && <p className="field-hint">Use at least 6 characters.</p>}
             </div>
 
             {error && (
-              <div role="alert" style={{
-                fontSize: "12px", color: "var(--red)",
-                padding: "10px 13px", borderRadius: "7px",
-                background: "var(--red-muted)", border: "1px solid rgba(239,71,67,0.25)",
-              }}>
-                ⚠️ {error}
+              <div role="alert" className="alert alert-error">
+                <Icon name="alert" size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>{error}</span>
               </div>
             )}
 
             {info && (
-              <div role="status" style={{
-                fontSize: "12px", color: "var(--green)",
-                padding: "10px 13px", borderRadius: "7px",
-                background: "var(--green-muted)", border: "1px solid var(--green-border)",
-              }}>
-                ✅ {info}
+              <div role="status" className="alert alert-success">
+                <Icon name="checkCircle" size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>{info}</span>
               </div>
             )}
 
-            <button
-              className="btn btn-orange"
-              type="submit"
-              disabled={loading}
-              style={{ width: "100%", justifyContent: "center", padding: "11px 16px", fontSize: "14px", marginTop: "4px" }}
-            >
-              {loading
-                ? (isSignUp ? "Creating account..." : "Signing in...")
-                : (isSignUp ? "Create account" : "Sign in")}
+            <button className="btn btn-primary btn-lg btn-block" type="submit" disabled={loading} style={{ marginTop: 2 }}>
+              {loading ? (
+                <Icon name="refresh" size={16} className="spin-anim" />
+              ) : (
+                <Icon name="arrowRight" size={16} />
+              )}
+              {loading ? (isSignUp ? "Creating account…" : "Signing in…") : isSignUp ? "Create account" : "Sign in"}
             </button>
           </form>
 
-          <p style={{ textAlign: "center", marginTop: "18px", fontSize: "13px", color: "var(--text-3)" }}>
-            {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}
-            <button
-              type="button"
-              onClick={() => { setIsSignUp(!isSignUp); setError(""); setInfo(""); }}
-              style={{
-                background: "none", border: "none", color: "var(--orange)",
-                fontWeight: 700, cursor: "pointer", fontSize: "13px",
-                fontFamily: "Inter, sans-serif",
-              }}
-            >
-              {isSignUp ? "Sign in" : "Sign up free"}
+          <p className="auth-switch">
+            {isSignUp ? "Already have an account?" : "New to PrepFlow AI?"}{" "}
+            <button type="button" onClick={toggleMode} className="link-btn">
+              {isSignUp ? "Sign in" : "Create a free account"}
             </button>
           </p>
 
-          {/* Divider */}
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "18px 0" }}>
-            <div style={{ flex: 1, height: "1px", background: "var(--border)" }} />
-            <span style={{ fontSize: "11px", color: "var(--text-3)" }}>or</span>
-            <div style={{ flex: 1, height: "1px", background: "var(--border)" }} />
-          </div>
+          <div className="auth-divider">or</div>
 
-          {/* Demo mode */}
-          <button
-            type="button"
-            onClick={() => setDemoMode(true)}
-            className="pf-demo-btn"
-            style={{
-              width: "100%", padding: "11px",
-              borderRadius: "7px",
-              border: "1px dashed var(--border-strong)",
-              background: "transparent",
-              color: "var(--text-2)",
-              fontSize: "13px", fontWeight: 500,
-              cursor: "pointer", fontFamily: "Inter, sans-serif",
-              transition: "all 0.15s",
-            }}
-          >
-            🎮 Try demo — no account needed
+          <button type="button" onClick={() => setDemoMode(true)} className="auth-demo-btn">
+            <Icon name="play" size={15} />
+            Try demo — no account needed
           </button>
 
-          <p style={{ textAlign: "center", marginTop: 16, fontSize: 11, color: "var(--text-3)", lineHeight: 1.7 }}>
-            By continuing you agree to our{" "}
-            <Link to="/terms" style={{ color: "var(--text-2)", fontWeight: 600 }}>Terms of Service</Link>
-            {" "}and{" "}
-            <Link to="/privacy" style={{ color: "var(--text-2)", fontWeight: 600 }}>Privacy Policy</Link>.
+          <p className="auth-legal">
+            By continuing you agree to our <Link to="/terms">Terms of Service</Link> and{" "}
+            <Link to="/privacy">Privacy Policy</Link>.
           </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

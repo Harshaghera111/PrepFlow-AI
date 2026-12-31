@@ -1,49 +1,46 @@
-// AnswerPanel — LeetCode-style code editor with run + check
+// AnswerPanel — code editor + plain-English explainer with AI feedback
 import React, { useState } from "react";
 import { checkAnswer } from "../../Backend/services/api";
 import { runCode } from "../../Backend/services/runner";
+import Icon from "./Icon";
 
 const LANGS = ["javascript", "python", "java", "cpp", "typescript"];
 const LANG_LABEL = { javascript: "JavaScript", python: "Python", java: "Java", cpp: "C++", typescript: "TypeScript" };
-const LANG_EXT   = { javascript: "js", python: "py", java: "java", cpp: "cpp", typescript: "ts" };
-const STARTERS   = {
+const LANG_EXT = { javascript: "js", python: "py", java: "java", cpp: "cpp", typescript: "ts" };
+const STARTERS = {
   javascript: "// Write your solution here\nfunction solution() {\n  \n}\n\nconsole.log(solution());",
-  python:     "# Write your solution here\ndef solution():\n    pass\n\nprint(solution())",
-  java:       "// Write your solution here\npublic class Solution {\n    public static void main(String[] args) {\n        System.out.println(\"Hello, PrepFlow!\");\n    }\n}",
-  cpp:        "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    cout << \"Hello, PrepFlow!\" << endl;\n    return 0;\n}",
+  python: "# Write your solution here\ndef solution():\n    pass\n\nprint(solution())",
+  java: "// Write your solution here\npublic class Solution {\n    public static void main(String[] args) {\n        System.out.println(\"Hello, PrepFlow!\");\n    }\n}",
+  cpp: "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    cout << \"Hello, PrepFlow!\" << endl;\n    return 0;\n}",
   typescript: "// Write your solution here\nfunction solution(): void {\n  \n}\n\nconsole.log(solution());",
 };
 
-function AnswerPanel({ question, onSolved }) {
-  const [mode, setMode]         = useState("code");
-  const [lang, setLang]         = useState("javascript");
-  const [code, setCode]         = useState(STARTERS["javascript"]);
-  const [text, setText]         = useState("");
-  const [result, setResult]     = useState(null);
-  const [output, setOutput]     = useState(null);
+function AnswerPanel({ question, onSolved, onResult }) {
+  const [mode, setMode] = useState("code");
+  const [lang, setLang] = useState("javascript");
+  const [code, setCode] = useState(STARTERS.javascript);
+  const [text, setText] = useState("");
+  const [result, setResult] = useState(null);
+  const [output, setOutput] = useState(null);
   const [checking, setChecking] = useState(false);
-  const [running, setRunning]   = useState(false);
+  const [running, setRunning] = useState(false);
 
-  const changeLang = l => { setLang(l); setCode(STARTERS[l]); setOutput(null); };
+  const changeLang = (nextLang) => {
+    setLang(nextLang);
+    setCode(STARTERS[nextLang]);
+    setOutput(null);
+    setResult(null);
+  };
 
-  const handleTab = e => {
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const { selectionStart: s, selectionEnd: en, value: v } = e.target;
-      const nv = v.slice(0, s) + "  " + v.slice(en);
-      e.target.value = nv; e.target.selectionStart = e.target.selectionEnd = s + 2;
-      setCode(nv);
-      return;
-    }
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      handleCheck();
-    }
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setResult(null);
   };
 
   const handleRun = async () => {
     if (!code.trim() || running) return;
-    setRunning(true); setOutput(null);
+    setRunning(true);
+    setOutput(null);
     setOutput(await runCode(code, lang));
     setRunning(false);
   };
@@ -52,84 +49,110 @@ function AnswerPanel({ question, onSolved }) {
     if (checking) return;
     const answer = mode === "code" ? code : text;
     if (!answer.trim()) return;
-    setChecking(true); setResult(null);
+    setChecking(true);
+    setResult(null);
     const res = await checkAnswer(question, answer, mode, lang);
-    setResult(res); setChecking(false);
-    if (res.correct) onSolved?.();
+    setResult(res);
+    onResult?.(res);
+    setChecking(false);
+    if (res?.correct) onSolved?.();
   };
 
-  const RES = {
-    true:  { icon: "✅", label: "Correct!",           bg: "var(--green-muted)", border: "var(--green-border)",   color: "var(--green)" },
-    false: { icon: "❌", label: "Needs Improvement",  bg: "var(--red-muted)",   border: "rgba(239,71,67,0.25)", color: "var(--red)" },
-    null:  { icon: "⚠️", label: "Unable to evaluate", bg: "var(--orange-muted)", border: "var(--orange-border)", color: "var(--orange)" },
+  const handleKeyDown = (e) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const { selectionStart: start, selectionEnd: end, value } = e.target;
+      const nextValue = `${value.slice(0, start)}  ${value.slice(end)}`;
+      e.target.value = nextValue;
+      e.target.selectionStart = e.target.selectionEnd = start + 2;
+      setCode(nextValue);
+      return;
+    }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      handleCheck();
+    }
   };
-  const rc = RES[String(result?.correct ?? "null")];
+
+  const tone = result ? (result.correct === true ? "success" : result.correct === false ? "error" : "warn") : "";
+  const resultIcon = result?.correct === true ? "checkCircle" : result?.correct === false ? "x" : "alert";
+  const resultLabel =
+    result?.correct === true ? "Correct!" : result?.correct === false ? "Needs improvement" : "Couldn't evaluate";
+
+  const canSubmit = mode === "code" ? Boolean(code.trim()) : Boolean(text.trim());
 
   return (
-    <div className="card card-accent-blue fade-in pf-glass-card" style={{ padding: 0 }}>
-
-      {/* ─ Header ─ */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderBottom: "1px solid var(--border)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
-          <span style={{ fontSize: "16px" }}>⚡</span>
+    <section className="card answer-card fade-in" aria-label="Your answer">
+      {/* Header */}
+      <div className="answer-head">
+        <div className="answer-head-title">
+          <span className="icon-tile blue" style={{ width: 36, height: 36, borderRadius: 10 }}>
+            <Icon name="terminal" size={17} />
+          </span>
           <div>
-            <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-1)" }}>Your Answer</span>
-            <span style={{ fontSize: "11px", color: "var(--text-3)", marginLeft: "8px" }}>— AI-powered evaluation</span>
+            <h2 className="answer-title">Your answer</h2>
+            <p className="answer-subtitle">Write code or explain your approach — get focused AI feedback.</p>
           </div>
         </div>
-        {/* Mode switch */}
-        <div style={{ display: "flex", background: "var(--bg-elevated)", border: "1px solid var(--border)", borderRadius: "6px", overflow: "hidden", padding: "2px", gap: "2px", flexWrap: "wrap", justifyContent: "center" }}>
-          {["code", "english"].map(m => (
-            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} style={{
-              padding: "5px 13px", border: "none", cursor: "pointer",
-              fontFamily: "Inter, sans-serif", fontSize: "12px", fontWeight: 600,
-              borderRadius: "5px",
-              background: mode === m ? "var(--bg-card)" : "transparent",
-              color: mode === m ? "var(--orange)" : "var(--text-3)",
-              transition: "all 0.15s",
-            }}>
-              {m === "code" ? "💻 Code" : "📝 Plain English"}
-            </button>
-          ))}
+
+        <div className="segmented" role="group" aria-label="Answer mode">
+          <button
+            type="button"
+            className={`segmented-btn${mode === "code" ? " active" : ""}`}
+            onClick={() => switchMode("code")}
+            aria-pressed={mode === "code"}
+          >
+            <Icon name="code" size={14} />
+            Code
+          </button>
+          <button
+            type="button"
+            className={`segmented-btn${mode === "english" ? " active" : ""}`}
+            onClick={() => switchMode("english")}
+            aria-pressed={mode === "english"}
+          >
+            <Icon name="message" size={14} />
+            Explain
+          </button>
         </div>
       </div>
 
-      {/* ─ Code Mode ─ */}
-      {mode === "code" && (
+      {mode === "code" ? (
         <>
           {/* Language bar */}
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", padding: "10px 18px", borderBottom: "1px solid var(--border)", background: "var(--glass-inset-bg)", flexWrap: "wrap", rowGap: 8 }}>
-            <span style={{ fontSize: "10px", fontWeight: 700, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.8px", marginRight: "6px" }}>Language</span>
-            {LANGS.map(l => (
-              <button key={l} onClick={() => changeLang(l)} aria-pressed={lang === l} style={{
-                padding: "4px 11px", borderRadius: "5px", cursor: "pointer",
-                fontFamily: "Inter, sans-serif", fontSize: "12px", fontWeight: 600,
-                border: `1px solid ${lang === l ? "var(--orange-border)" : "var(--border)"}`,
-                background: lang === l ? "var(--orange-muted)" : "var(--bg-elevated)",
-                color: lang === l ? "var(--orange)" : "var(--text-3)",
-                transition: "all 0.15s",
-              }}>
+          <div className="answer-subbar">
+            <span className="subbar-label">Language</span>
+            {LANGS.map((l) => (
+              <button
+                key={l}
+                type="button"
+                className={`lang-tab${lang === l ? " active" : ""}`}
+                onClick={() => changeLang(l)}
+                aria-pressed={lang === l}
+              >
                 {LANG_LABEL[l]}
               </button>
             ))}
+            <span className="lang-note">
+              {lang === "javascript" ? "Runs locally in your browser" : "Runs on our server"}
+            </span>
           </div>
 
           {/* Editor */}
-          <div style={{ margin: "12px" }}>
+          <div className="editor-pad">
             <div className="code-wrap">
               <div className="code-titlebar">
-                <span style={{ width: "10px", height: "10px", borderRadius: "50%", background: "#ff5f57", display: "inline-block" }} />
-                <span style={{ width: "10px", height: "10px", borderRadius: "50%", background: "#ffbd2e", display: "inline-block" }} />
-                <span style={{ width: "10px", height: "10px", borderRadius: "50%", background: "#28c840", display: "inline-block" }} />
-                <span style={{ fontSize: "11px", color: "var(--text-3)", marginLeft: "8px", fontFamily: "monospace" }}>
-                  solution.{LANG_EXT[lang]}
-                </span>
+                <span className="code-dot" style={{ background: "#ff5f57" }} />
+                <span className="code-dot" style={{ background: "#ffbd2e" }} />
+                <span className="code-dot" style={{ background: "#28c840" }} />
+                <span className="code-filename">solution.{LANG_EXT[lang]}</span>
+                <span className="code-shortcut">Ctrl + Enter to check</span>
               </div>
               <textarea
                 className="code-textarea"
                 value={code}
-                onChange={e => setCode(e.target.value)}
-                onKeyDown={handleTab}
+                onChange={(e) => setCode(e.target.value)}
+                onKeyDown={handleKeyDown}
                 spellCheck={false}
                 aria-label={`Code editor (${LANG_LABEL[lang]})`}
                 placeholder={`Write your ${LANG_LABEL[lang]} solution here...`}
@@ -137,80 +160,84 @@ function AnswerPanel({ question, onSolved }) {
             </div>
           </div>
 
-          {/* Output panel */}
+          {/* Output */}
           {output && (
-            <div className="fade-in" style={{ margin: "0 12px 12px", background: "#0d0d0d", border: "1px solid var(--border)", borderRadius: "6px", overflow: "hidden" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 12px", background: "#111", borderBottom: "1px solid var(--border)" }}>
-                <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.6px" }}>Output</span>
-                <div style={{ display: "flex", gap: "8px" }}>
-                  <span style={{ fontSize: "11px", fontWeight: 700, color: output.exitCode === 0 ? "var(--green)" : "var(--red)" }}>
-                    {output.exitCode === 0 ? "✓ Passed" : `✗ Exit ${output.exitCode}`}
-                  </span>
-                  {output.time > 0 && <span style={{ fontSize: "11px", color: "var(--text-3)" }}>{output.time}s</span>}
-                </div>
+            <div className="output-panel fade-in">
+              <div className="output-head">
+                <span>Output</span>
+                <span className={`output-status ${output.exitCode === 0 ? "ok" : "fail"}`}>
+                  <Icon name={output.exitCode === 0 ? "checkCircle" : "alert"} size={13} />
+                  {output.exitCode === 0 ? "Passed" : `Exit code ${output.exitCode}`}
+                  {output.time > 0 && <span className="muted">· {output.time}s</span>}
+                </span>
               </div>
-              <pre style={{ padding: "12px 14px", fontFamily: "monospace", fontSize: "12px", lineHeight: "1.6", margin: 0, color: output.stderr && !output.stdout ? "var(--red)" : "#34d399", whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: "150px", overflowY: "auto" }}>
+              <pre className={`output-body${output.stderr && !output.stdout ? " error" : ""}`}>
                 {output.stdout || output.stderr || "(no output)"}
               </pre>
             </div>
           )}
         </>
-      )}
-
-      {/* ─ Plain English Mode ─ */}
-      {mode === "english" && (
-        <div style={{ padding: "14px" }}>
-          <p style={{ fontSize: "12px", color: "var(--text-3)", marginBottom: "10px" }}>
-            Describe your approach — algorithm, data structures, steps. AI will evaluate your thinking.
+      ) : (
+        <div className="english-body">
+          <p className="explain-help">
+            Not ready to code? Describe your approach step by step — the algorithm, data structures, and why it works.
+            The AI will review your thinking and suggest improvements.
           </p>
           <textarea
+            className="explain-textarea"
             value={text}
-            onChange={e => setText(e.target.value)}
-            aria-label="Describe your approach in plain English"
-            placeholder="e.g. I'd use a hash map to store each element's index. Then iterate through the array and check if target minus current element exists in the map..."
-            style={{
-              width: "100%", minHeight: "160px", padding: "13px",
-              background: "var(--bg-input)", border: "1px solid var(--border)",
-              borderRadius: "6px", color: "var(--text-1)",
-              fontFamily: "Inter, sans-serif", fontSize: "14px", lineHeight: "1.75",
-              resize: "vertical", outline: "none",
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                handleCheck();
+              }
             }}
-            onFocus={e => e.target.style.borderColor = "var(--orange-border)"}
-            onBlur={e => e.target.style.borderColor = "var(--border)"}
+            aria-label="Describe your approach in plain English"
+            placeholder="Example: I'd use a hash map to store each number's index as I scan the array. For every number, I check whether target minus the current number has already been seen..."
           />
         </div>
       )}
 
-      {/* ─ Action bar ─ */}
-      <div className="pf-answer-actionbar" style={{ display: "flex", gap: "8px", padding: "12px 18px", borderTop: "1px solid var(--border)", background: "var(--glass-inset-bg)" }}>
-        {mode === "code" && (
-          <button className="btn btn-outline btn-sm" onClick={handleRun} disabled={running || checking || !code.trim()}>
-            {running ? "Running..." : "▶ Run Code"}
+      {/* Action bar */}
+      <div className="answer-actions">
+        <span className="answer-actions-hint">
+          <Icon name="info" size={14} />
+          <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to check
+        </span>
+        <div className="answer-actions-group">
+          {mode === "code" && (
+            <button type="button" className="btn btn-secondary" onClick={handleRun} disabled={running || checking || !code.trim()}>
+              <Icon name={running ? "refresh" : "play"} size={15} className={running ? "spin-anim" : ""} />
+              {running ? "Running…" : "Run code"}
+            </button>
+          )}
+          <button type="button" className="btn btn-primary" onClick={handleCheck} disabled={checking || running || !canSubmit}>
+            <Icon name={checking ? "refresh" : "sparkles"} size={16} className={checking ? "spin-anim" : ""} />
+            {checking ? "Checking…" : "Check answer"}
           </button>
-        )}
-        <button className="btn btn-orange btn-sm" onClick={handleCheck} disabled={checking || running || (mode === "code" ? !code.trim() : !text.trim())}>
-          {checking ? "⏳ Checking..." : "⚡ Check Answer"}
-        </button>
+        </div>
       </div>
 
-      {/* ─ Result ─ */}
+      {/* Result */}
       {result && (
-        <div className="fade-in" style={{ margin: "0 12px 14px", padding: "14px 16px", borderRadius: "8px", background: rc.bg, border: `1px solid ${rc.border}` }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
-            <span style={{ fontSize: "16px" }}>{rc.icon}</span>
-            <span style={{ fontWeight: 700, color: rc.color, fontSize: "14px" }}>{rc.label}</span>
+        <div className={`result-box ${tone} fade-in`} role="status" aria-live="polite">
+          <div className="result-head">
+            <Icon name={resultIcon} size={18} strokeWidth={2.2} />
+            <span className="result-title">{resultLabel}</span>
           </div>
-          <p style={{ color: "var(--text-2)", fontSize: "13px", lineHeight: "1.7" }}>{result.feedback}</p>
+          <p className="result-feedback">{result.feedback}</p>
           {result.suggestion && (
-            <div style={{ marginTop: "10px", paddingTop: "10px", borderTop: "1px solid var(--border)" }}>
-              <p style={{ fontSize: "12px", color: "var(--text-3)", lineHeight: "1.6" }}>
-                💡 <strong style={{ color: "var(--text-2)" }}>Tip:</strong> {result.suggestion}
-              </p>
+            <div className="result-tip">
+              <Icon name="lightbulb" size={15} />
+              <span>
+                <strong>Tip:</strong> {result.suggestion}
+              </span>
             </div>
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 

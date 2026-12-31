@@ -1,7 +1,6 @@
-// QuestionCard — Today's coding question with difficulty badge, actions, and bookmark
+// QuestionCard — Today's coding problem with difficulty, actions and bookmark
 import React from "react";
-import { motion } from "framer-motion";
-import TiltCard from "./TiltCard";
+import Icon from "./Icon";
 
 const DIFF_MAP = { Easy: "diff-easy", Medium: "diff-medium", Hard: "diff-hard" };
 
@@ -19,93 +18,88 @@ function QuestionCard({
   onBookmark,
   onNewQuestion,
 }) {
+  const hasTopic = topic && topic !== "Any" && topic !== "General";
+
   return (
-    <TiltCard className="card card-accent-orange fade-in pf-glass-card">
-      {/* ── Header row ── */}
-      <div style={{
-        display: "flex", alignItems: "flex-start",
-        justifyContent: "space-between",
-        marginBottom: "16px", flexWrap: "wrap", gap: "12px",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-          <span style={{ fontSize: "15px" }}>💻</span>
-          <span style={{ fontSize: "14px", fontWeight: 700, color: "var(--text-1)" }}>Today's Question</span>
-          <span className={DIFF_MAP[difficulty] || "diff-medium"}>{difficulty}</span>
-          {topic && topic !== "Any" && topic !== "General" && (
-            <span style={{
-              fontSize: "11px", color: "var(--text-3)",
-              background: "var(--bg-elevated)", padding: "2px 8px",
-              borderRadius: "4px", border: "1px solid var(--border)",
-            }}>
-              {topic}
+    <section className="card question-card fade-in" aria-label="Today's problem">
+      <div className="question-head">
+        <div className="question-head-left">
+          <div className="question-title-row">
+            <span className="icon-tile orange" style={{ width: 34, height: 34, borderRadius: 10 }}>
+              <Icon name="code" size={17} />
             </span>
-          )}
+            <h2 className="question-title">Today&apos;s problem</h2>
+          </div>
+          <div className="question-badges">
+            <span className={DIFF_MAP[difficulty] || "diff-medium"}>{difficulty}</span>
+            {hasTopic && (
+              <span className="badge">
+                <Icon name="layers" size={12} />
+                {topic}
+              </span>
+            )}
+            {solved && (
+              <span className="badge badge-green">
+                <Icon name="check" size={12} strokeWidth={2.4} />
+                Solved
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="pf-question-header-actions" style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+        <div className="question-head-actions">
           {!isDemoMode && (
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.98 }}
-              className="btn-icon"
+            <button
+              type="button"
+              className={`btn-icon${bookmarkId ? " active" : ""}`}
               onClick={onBookmark}
               aria-label={bookmarkId ? "Remove bookmark" : "Bookmark this question"}
               title={bookmarkId ? "Remove bookmark" : "Bookmark this question"}
-              style={{ color: bookmarkId ? "var(--yellow)" : "var(--text-3)" }}
+              style={bookmarkId ? { color: "var(--yellow)", borderColor: "var(--yellow-border)", background: "var(--yellow-muted)" } : undefined}
             >
-              {bookmarkId ? "🔖" : "📌"}
-            </motion.button>
+              <Icon name="bookmark" size={17} />
+            </button>
           )}
-          <motion.button
-            whileHover={!loading ? { y: -1 } : {}}
-            whileTap={!loading ? { scale: 0.98 } : {}}
-            className="btn btn-outline btn-sm"
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
             onClick={onNewQuestion}
             disabled={loading}
-            style={{ fontWeight: 900 }}
           >
-            {loading ? (
-              <>
-                <span className="spin-anim" style={{ marginRight: 6 }}>↻</span>
-                Refreshing…
-              </>
-            ) : (
-              <>
-                <span style={{ marginRight: 6 }}>↻</span>
-                Refresh Question
-              </>
-            )}
-          </motion.button>
+            <Icon name="refresh" size={14} className={loading ? "spin-anim" : ""} />
+            {loading ? "Refreshing…" : "New question"}
+          </button>
         </div>
       </div>
 
-      {/* ── Question text ── */}
-      <div style={{
-        background: "var(--bg-elevated)",
-        borderRadius: "8px",
-        padding: "16px 18px",
-        marginBottom: "18px",
-        borderLeft: "3px solid var(--border-strong)",
-      }}>
-        <p style={{
-          fontSize: "14px", color: "var(--text-1)",
-          lineHeight: "1.9", fontWeight: 400,
-          whiteSpace: "pre-wrap",
-        }}>
-          {question}
-        </p>
+      <div className="problem-box">
+        <div className="problem-label">
+          <Icon name="flag" size={12} />
+          Problem statement
+        </div>
+        <p className="problem-text">{question}</p>
       </div>
 
-      {/* ── Action buttons ── */}
-      <div className="pf-question-actions" style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-        <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }} className="btn btn-green" onClick={onSolved}>
-          {solved ? "✅ Marked as Solved" : "✔ Mark as Solved"}
-        </motion.button>
-        <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }} className="btn btn-outline" onClick={onHint}>
-          {showHint ? "🙈 Hide Hint" : "💡 Show Hint"}
-        </motion.button>
+      <div className="question-actions">
+        <button
+          type="button"
+          className={`btn ${solved ? "btn-success" : "btn-primary"}`}
+          onClick={onSolved}
+        >
+          <Icon name={solved ? "checkCircle" : "check"} size={16} strokeWidth={2.2} />
+          {solved ? "Solved — click to undo" : "Mark as solved"}
+        </button>
+        <button type="button" className="btn btn-secondary" onClick={onHint}>
+          <Icon name="lightbulb" size={16} />
+          {showHint ? "Hide hint" : "Show hint"}
+        </button>
+        <span className="question-action-note">
+          {solved
+            ? "Great work — come back tomorrow to keep your streak going."
+            : "Solved it? Mark it done to keep your daily streak."}
+        </span>
       </div>
-    </TiltCard>
+    </section>
   );
 }
 

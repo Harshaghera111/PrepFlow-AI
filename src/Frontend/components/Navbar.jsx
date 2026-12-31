@@ -1,224 +1,146 @@
-// Navbar — sticky top bar with logo, navigation, streak, and theme toggle
+// Navbar — sticky top bar with brand, section links, streak, theme and account controls
 import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { auth } from "../../Backend/services/firebase";
 import { signOut } from "firebase/auth";
 import { AnimatePresence, motion } from "framer-motion";
+import { auth } from "../../Backend/services/firebase";
+import { Brand } from "./Brand";
+import Icon from "./Icon";
 
-function Navbar({ user, streak = 0, demoMode = false, theme = "dark", onExitDemo, onToggleTheme }) {
+const NAV_ITEMS = [
+  { to: "/", label: "Dashboard", icon: "dashboard" },
+  { to: "/progress", label: "Progress", icon: "chart" },
+  { to: "/pulse", label: "Pulse", icon: "listChecks" },
+];
+
+export default function Navbar({ user, streak = 0, demoMode = false, theme = "dark", onExitDemo, onToggleTheme }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = async () => {
+    setMenuOpen(false);
     try {
       await signOut(auth);
-    } catch (e) {
-      console.error(e);
+    } catch (err) {
+      console.error(err);
     }
   };
 
+  const handleExitDemo = () => {
+    setMenuOpen(false);
+    onExitDemo?.();
+  };
+
+  const initial = (user?.displayName?.charAt(0) || user?.email?.charAt(0) || "U").toUpperCase();
+  const accountLabel = demoMode ? "Demo mode" : user?.email || "Account";
+
   return (
-    <div>
-      <nav
-        style={{
-          height: "56px",
-          background: "var(--nav-bg)",
-          borderBottom: "1px solid var(--border)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0 18px",
-          position: "sticky",
-          top: 0,
-          zIndex: 100,
-          boxShadow: "var(--shadow-sm)",
-          transition: "background 0.2s ease, border-color 0.2s ease",
-          gap: 8,
-        }}
-      >
-        {/* Left — Logo + Nav links */}
-        <div style={{ display: "flex", alignItems: "center", gap: "16px", minWidth: 0 }}>
-          <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: "9px", flexShrink: 0 }}>
-            <div
-              style={{
-                width: "30px", height: "30px", borderRadius: "8px",
-                background: "var(--orange)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: "15px", fontWeight: 900, color: "#1a1a1a",
-                boxShadow: "0 2px 8px rgba(255, 161, 22, 0.35)",
-              }}
-            >
-              P
-            </div>
-            <span style={{ fontSize: "15px", fontWeight: 800, color: "var(--text-1)", letterSpacing: "-0.3px", whiteSpace: "nowrap" }}>
-              PrepFlow <span style={{ color: "var(--orange)" }}>AI</span>
-            </span>
-          </Link>
-
-          {/* Desktop nav links */}
-          <div className="pf-nav-links-desktop" style={{ display: "flex", gap: "4px" }}>
-            <NavLink to="/" label="Dashboard" />
-            <NavLink to="/progress" label="My Progress" />
-            <NavLink to="/pulse" label="Pulse" />
+    <>
+      <header className="topbar">
+        <div className="container topbar-inner">
+          <div className="topbar-left">
+            <Brand to="/" />
+            <nav className="nav-links" aria-label="Main navigation">
+              {NAV_ITEMS.map((item) => (
+                <NavItem key={item.to} {...item} />
+              ))}
+            </nav>
           </div>
 
-          {/* Mobile hamburger */}
-          <button
-            className="pf-nav-hamburger"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
-            aria-expanded={menuOpen}
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
-              border: "1px solid var(--border)",
-              background: "var(--bg-elevated)",
-              color: "var(--text-1)",
-              cursor: "pointer",
-              fontSize: 18,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            {menuOpen ? "✕" : "☰"}
-          </button>
-        </div>
-
-        {/* Right — Streak, theme toggle, user avatar, sign out */}
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          {/* Streak badge */}
-          <div
-            className="pf-nav-streak"
-            style={{
-              display: "flex", alignItems: "center", gap: "5px",
-              padding: "5px 12px", borderRadius: "20px",
-              background: streak > 0 ? "var(--orange-muted)" : "var(--bg-elevated)",
-              border: streak > 0 ? "1px solid var(--orange-border)" : "1px solid var(--border)",
-              transition: "all 0.2s",
-              whiteSpace: "nowrap",
-            }}
-          >
-            <span style={{ fontSize: "14px" }}>🔥</span>
-            <span style={{ fontSize: "13px", fontWeight: 700, color: streak > 0 ? "var(--orange)" : "var(--text-3)" }}>{streak}</span>
-            <span style={{ fontSize: "11px", color: "var(--text-3)" }}>streak</span>
-          </div>
-
-          {/* Theme toggle */}
-          <button
-            className="pf-theme-toggle btn-icon"
-            onClick={onToggleTheme}
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            style={{ width: "32px", height: "32px", borderRadius: "8px" }}
-          >
-            {theme === "dark" ? "☀️" : "🌙"}
-          </button>
-
-          {demoMode && (
-            <span
-              className="pf-nav-demo"
-              style={{ fontSize: "11px", color: "var(--text-3)", padding: "4px 10px", borderRadius: "20px", background: "var(--bg-elevated)", border: "1px solid var(--border)", whiteSpace: "nowrap" }}
-            >
-              Demo mode
-            </span>
-          )}
-
-          {user && !demoMode && (
-            <div
-              title={user.email || "Account"}
-              style={{
-                width: "32px", height: "32px", borderRadius: "50%",
-                background: "linear-gradient(135deg, var(--orange), #ff6b35)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: "13px", fontWeight: 800, color: "#1a1a1a",
-                flexShrink: 0,
-              }}
-            >
-              {(user.displayName?.charAt(0) || user.email?.charAt(0) || "U").toUpperCase()}
+          <div className="nav-actions">
+            <div className={`streak-chip nav-hide-mobile${streak > 0 ? " active" : ""}`} title="Daily practice streak">
+              <Icon name="flame" size={15} />
+              <strong>{streak}</strong>
+              <span>day streak</span>
             </div>
-          )}
 
-          <button
-            onClick={demoMode ? onExitDemo : handleLogout}
-            className="pf-nav-signout"
-            style={{
-              background: "transparent",
-              border: "1px solid var(--border)",
-              color: "var(--text-2)",
-              padding: "0 12px",
-              borderRadius: "7px",
-              fontSize: "12px", fontWeight: 500,
-              cursor: "pointer",
-              fontFamily: "Inter, sans-serif",
-              transition: "all 0.15s",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {demoMode ? "Exit demo" : "Sign out"}
-          </button>
+            <button
+              type="button"
+              className="btn-icon"
+              onClick={onToggleTheme}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            >
+              <Icon name={theme === "dark" ? "sun" : "moon"} size={17} />
+            </button>
+
+            {demoMode && <span className="demo-chip">Demo</span>}
+
+            {user && !demoMode && (
+              <div className="avatar nav-hide-mobile" title={user.email || "Account"}>
+                {initial}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={demoMode ? handleExitDemo : handleLogout}
+              className="btn btn-secondary btn-sm nav-hide-mobile"
+            >
+              <Icon name="logout" size={14} />
+              {demoMode ? "Exit demo" : "Sign out"}
+            </button>
+
+            <button
+              type="button"
+              className="btn-icon nav-hamburger"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-nav"
+            >
+              <Icon name={menuOpen ? "x" : "menu"} size={19} />
+            </button>
+          </div>
         </div>
-      </nav>
+      </header>
 
-      {/* Mobile dropdown menu */}
       <AnimatePresence>
         {menuOpen && (
           <motion.div
-            className="pf-nav-dropdown"
-            initial={{ opacity: 0, y: -6 }}
+            id="mobile-nav"
+            className="mobile-menu"
+            initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.16 }}
           >
-            <div className="pf-nav-dropdown-inner">
-              <NavLink to="/" label="Dashboard" onNavigate={() => setMenuOpen(false)} />
-              <NavLink to="/progress" label="My Progress" onNavigate={() => setMenuOpen(false)} />
-              <NavLink to="/pulse" label="Pulse" onNavigate={() => setMenuOpen(false)} />
+            <div className="mobile-menu-inner">
+              {NAV_ITEMS.map((item) => (
+                <NavItem key={item.to} {...item} onNavigate={() => setMenuOpen(false)} />
+              ))}
+              <div className="mobile-menu-actions">
+                <button
+                  type="button"
+                  onClick={demoMode ? handleExitDemo : handleLogout}
+                  className="btn btn-secondary"
+                >
+                  <Icon name="logout" size={15} />
+                  {demoMode ? "Exit demo" : "Sign out"}
+                </button>
+              </div>
+              <p className="muted" style={{ fontSize: 12, textAlign: "center", marginTop: 4 }}>
+                {demoMode ? "Demo mode — progress stays on this device." : accountLabel}
+              </p>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </>
   );
 }
 
-const NavLink = ({ to, label, onNavigate }) => {
+function NavItem({ to, label, icon, onNavigate }) {
   const loc = useLocation();
   const active = loc.pathname === to;
   return (
     <Link
       to={to}
-      style={{
-        textDecoration: "none",
-        padding: "6px 12px",
-        borderRadius: "7px",
-        fontSize: "13px",
-        fontWeight: active ? 600 : 400,
-        color: active ? "var(--orange)" : "var(--text-2)",
-        background: active ? "var(--orange-muted)" : "transparent",
-        border: active ? "1px solid var(--orange-border)" : "1px solid transparent",
-        transition: "all 0.15s",
-      }}
+      className={`nav-link${active ? " active" : ""}`}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      onMouseEnter={(e) => {
-        if (!active) {
-          e.currentTarget.style.color = "var(--text-1)";
-          e.currentTarget.style.background = "var(--bg-elevated)";
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!active) {
-          e.currentTarget.style.color = "var(--text-2)";
-          e.currentTarget.style.background = "transparent";
-        }
-      }}
     >
+      <Icon name={icon} size={16} />
       {label}
     </Link>
   );
-};
-
-export default Navbar;
+}

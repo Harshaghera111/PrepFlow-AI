@@ -1,17 +1,14 @@
 import React from 'react';
+import Icon from '../../../components/Icon';
 
-export default function EmptyState({ title, subtitle, emoji = "📝" }) {
+export default function EmptyState({ title, subtitle, icon = 'listChecks' }) {
   return (
-    <div style={{
-      padding: '32px 20px',
-      textAlign: 'center',
-      background: 'var(--bg-elevated)',
-      border: '1px dashed var(--border-strong)',
-      borderRadius: '10px'
-    }}>
-      <div style={{ fontSize: '28px', marginBottom: '10px', opacity: 0.5 }}>{emoji}</div>
-      <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-2)', marginBottom: '4px' }}>{title}</p>
-      <p style={{ fontSize: '12px', color: 'var(--text-3)' }}>{subtitle}</p>
+    <div className="empty-box">
+      <span className="empty-box-icon">
+        <Icon name={icon} size={19} />
+      </span>
+      <p className="empty-box-title">{title}</p>
+      <p className="empty-box-text">{subtitle}</p>
     </div>
   );
 }

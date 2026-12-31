@@ -1,6 +1,8 @@
 // LegalPage — Privacy Policy and Terms of Service
 import React from "react";
 import { Link } from "react-router-dom";
+import Icon from "../components/Icon";
+import { Brand } from "../components/Brand";
 
 const CONTENT = {
   privacy: {
@@ -102,54 +104,35 @@ function LegalPage({ type = "privacy" }) {
   const doc = CONTENT[type] || CONTENT.privacy;
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--bg)", padding: "clamp(28px, 6vw, 56px) 16px 72px" }}>
-      <div style={{ maxWidth: 720, margin: "0 auto" }}>
-        <Link
-          to="/"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            textDecoration: "none",
-            color: "var(--text-2)",
-            fontSize: 13,
-            fontWeight: 600,
-            marginBottom: 24,
-          }}
-        >
-          ← Back to PrepFlow AI
-        </Link>
+    <div className="legal-page">
+      <div className="legal-wrap">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 20 }}>
+          <Link to="/" className="legal-back" style={{ marginBottom: 0 }}>
+            <Icon name="arrowLeft" size={15} />
+            Back to PrepFlow AI
+          </Link>
+          <Brand to="/" size={28} />
+        </div>
 
-        <div className="card" style={{ padding: "clamp(22px, 5vw, 36px)" }}>
-          <h1 style={{ fontSize: "clamp(24px, 4vw, 30px)", fontWeight: 800, color: "var(--text-1)", letterSpacing: "-0.5px", marginBottom: 6 }}>
-            {doc.title}
-          </h1>
-          <p style={{ fontSize: 12, color: "var(--text-3)", marginBottom: 20 }}>Last updated: {doc.updated}</p>
-          <p style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.8, marginBottom: 24 }}>{doc.intro}</p>
+        <div className="card legal-card">
+          <h1 className="legal-title">{doc.title}</h1>
+          <p className="legal-updated">Last updated: {doc.updated}</p>
+          <p className="legal-intro">{doc.intro}</p>
 
           {doc.sections.map((section) => (
-            <section key={section.heading} style={{ marginBottom: 24 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, color: "var(--text-1)", marginBottom: 10 }}>
-                {section.heading}
-              </h2>
+            <section key={section.heading} className="legal-section">
+              <h2>{section.heading}</h2>
               {section.body.map((paragraph) => (
-                <p key={paragraph} style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.8, marginBottom: 8 }}>
-                  {paragraph}
-                </p>
+                <p key={paragraph}>{paragraph}</p>
               ))}
             </section>
           ))}
 
-          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", paddingTop: 18, borderTop: "1px solid var(--border)", fontSize: 13 }}>
-            <Link to={type === "privacy" ? "/terms" : "/privacy"} style={{ color: "var(--orange)", fontWeight: 600, textDecoration: "none" }}>
+          <div className="legal-footer">
+            <Link to={type === "privacy" ? "/terms" : "/privacy"}>
               {type === "privacy" ? "Terms of Service" : "Privacy Policy"}
             </Link>
-            <a
-              href="https://github.com/Harshaghera111/PrepFlow-AI"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ color: "var(--text-2)", fontWeight: 600, textDecoration: "none" }}
-            >
+            <a href="https://github.com/Harshaghera111/PrepFlow-AI" target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-2)" }}>
               GitHub
             </a>
           </div>

@@ -1,9 +1,10 @@
 import React from 'react';
 import { useNow } from '../utils/timeTick';
+import Icon from '../../../components/Icon';
 
 /**
  * Inline relative-time badge.
- * Red < 24hr, amber < 72hr, neutral otherwise.
+ * Red < 1hr or overdue, amber < 24hr, yellow < 72hr, neutral otherwise.
  * @param {Object} props
  * @param {Date} props.deadline
  */
@@ -15,48 +16,26 @@ export default function ReminderBadge({ deadline }) {
   const ms = d.getTime() - now;
   const hrs = ms / 36e5;
 
-  let bg = 'var(--bg-elevated)';
-  let color = 'var(--text-3)';
-  let border = 'var(--border)';
+  let tone = '';
   let text = `Due ${d.toLocaleDateString()}`;
 
   if (ms < 0) {
-    bg = 'var(--red-muted)';
-    color = 'var(--red)';
-    border = 'rgba(239,71,67,0.25)';
+    tone = 'badge-red';
     text = 'Overdue';
   } else if (hrs < 1) {
-    bg = 'var(--red-muted)';
-    color = 'var(--red)';
-    border = 'rgba(239,71,67,0.25)';
+    tone = 'badge-red';
     text = `Due in ${Math.max(1, Math.ceil(ms / 60000))} min`;
   } else if (hrs < 24) {
-    bg = 'var(--orange-muted)';
-    color = 'var(--orange)';
-    border = 'var(--orange-border)';
+    tone = 'badge-orange';
     text = `Due in ${Math.ceil(hrs)} hrs`;
   } else if (hrs < 72) {
-    bg = 'var(--yellow-muted)';
-    color = 'var(--yellow)';
-    border = 'rgba(255,192,30,0.25)';
+    tone = 'badge-yellow';
     text = `Due in ${Math.ceil(hrs / 24)} days`;
   }
 
   return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        fontSize: 11,
-        fontWeight: 600,
-        padding: '2px 8px',
-        borderRadius: 999,
-        background: bg,
-        color,
-        border: `1px solid ${border}`,
-      }}
-    >
+    <span className={`badge ${tone}`.trim()} title={d.toLocaleString()}>
+      <Icon name="clock" size={11} />
       {text}
     </span>
   );

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { detectTaskType } from '../utils/detectTaskType';
 import { calculatePriority } from '../utils/priorityEngine';
+import Icon from '../../../components/Icon';
 
 export default function AddTaskModal({ isOpen, onClose, onAdd }) {
   const [title, setTitle] = useState('');
@@ -71,37 +72,36 @@ export default function AddTaskModal({ isOpen, onClose, onAdd }) {
 
   return (
     <div
+      className="modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      style={{
-        position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-        background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(3px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
-        padding: 16,
-      }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="add-task-title"
-        className="card"
-        style={{ width: '100%', maxWidth: '420px', padding: '24px', maxHeight: '90vh', overflowY: 'auto' }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
-          <h2 id="add-task-title" style={{ fontSize: '16px', fontWeight: 600, margin: 0, color: 'var(--text-1)' }}>Add New Task</h2>
-          <button className="btn-icon" onClick={onClose} aria-label="Close dialog" title="Close">✕</button>
+      <div role="dialog" aria-modal="true" aria-labelledby="add-task-title" className="card modal-card">
+        <div className="modal-head">
+          <div>
+            <h2 id="add-task-title" className="modal-title">
+              Add a task
+            </h2>
+            <p className="modal-subtitle">Assignments, study sessions, hackathons — keep them all in one place.</p>
+          </div>
+          <button type="button" className="btn-icon btn-icon-sm" onClick={onClose} aria-label="Close dialog" title="Close">
+            <Icon name="x" size={16} />
+          </button>
         </div>
 
         {error && (
-          <div role="alert" style={{ color: 'var(--red)', fontSize: '12px', background: 'var(--red-muted)', padding: '8px 12px', borderRadius: '6px', marginBottom: '14px' }}>
-            {error}
+          <div role="alert" className="alert alert-error" style={{ marginBottom: 14 }}>
+            <Icon name="alert" size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <label htmlFor="task-title" style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-2)', marginBottom: '5px' }}>Title</label>
+        <form onSubmit={handleSubmit} className="modal-form">
+          <div className="form-group">
+            <label htmlFor="task-title" className="field-label">
+              Task title
+            </label>
             <input
               id="task-title"
               ref={titleRef}
@@ -114,8 +114,10 @@ export default function AddTaskModal({ isOpen, onClose, onAdd }) {
             />
           </div>
 
-          <div>
-            <label htmlFor="task-deadline" style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-2)', marginBottom: '5px' }}>Deadline</label>
+          <div className="form-group">
+            <label htmlFor="task-deadline" className="field-label">
+              Deadline
+            </label>
             <input
               id="task-deadline"
               type="datetime-local"
@@ -125,13 +127,13 @@ export default function AddTaskModal({ isOpen, onClose, onAdd }) {
             />
           </div>
 
-          <div>
-            <label htmlFor="task-type" style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-2)', marginBottom: '5px' }}>
+          <div className="form-group">
+            <label htmlFor="task-type" className="field-label">
               Type {title.trim().length > 2 && !typeTouched ? '(auto-detected)' : ''}
             </label>
             <select
               id="task-type"
-              className="auth-input"
+              className="select-input"
               value={effectiveType}
               onChange={(e) => {
                 setType(e.target.value);
@@ -145,28 +147,36 @@ export default function AddTaskModal({ isOpen, onClose, onAdd }) {
               <option value="holiday">Holiday</option>
             </select>
             {title.trim().length > 2 && !typeTouched && (
-              <span style={{ display: 'inline-block', marginTop: '6px', fontSize: '11px', color: 'var(--orange)', background: 'var(--orange-muted)', border: '1px solid var(--orange-border)', padding: '2px 8px', borderRadius: '100px' }}>
+              <span className="autodetect-pill">
+                <Icon name="sparkles" size={11} />
                 Auto-detected: {effectiveType}
               </span>
             )}
           </div>
 
-          <div>
-            <label htmlFor="task-description" style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-2)', marginBottom: '5px' }}>Description (optional)</label>
+          <div className="form-group">
+            <label htmlFor="task-description" className="field-label">
+              Notes (optional)
+            </label>
             <textarea
               id="task-description"
               className="auth-input"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Details..."
-              style={{ minHeight: '70px', resize: 'vertical' }}
+              placeholder="Add details, links or a quick reminder..."
+              style={{ minHeight: 78 }}
               maxLength={500}
             />
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '4px' }}>
-            <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-orange">Add Task</button>
+          <div className="modal-actions">
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary">
+              <Icon name="plus" size={16} />
+              Add task
+            </button>
           </div>
         </form>
       </div>

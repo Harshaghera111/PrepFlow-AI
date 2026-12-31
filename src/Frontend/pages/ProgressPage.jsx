@@ -1,15 +1,12 @@
-// ProgressPage — GitHub heatmap + LeetCode stats layout
+// ProgressPage — streak calendar, topic breakdown, recent activity and bookmarks
 import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import { Link, useNavigate } from "react-router-dom";
 import { getAllDays, getBookmarks, removeBookmark } from "../../Backend/services/db";
 import { getLocalDateKey, parseDateKey, addDays } from "../../Backend/services/dateUtils";
 import Spinner from "../components/Spinner";
+import Icon from "../components/Icon";
 
-const DIFF_MAP = {
-  Easy:   { bg: "var(--green-muted)",  color: "var(--green)",  border: "var(--green-border)" },
-  Medium: { bg: "var(--yellow-muted)", color: "var(--yellow)", border: "rgba(255,192,30,0.25)" },
-  Hard:   { bg: "var(--red-muted)",    color: "var(--red)",    border: "rgba(239,71,67,0.25)" },
-};
+const DIFF_MAP = { Easy: "diff-easy", Medium: "diff-medium", Hard: "diff-hard" };
 
 function computeCurrentStreak(solvedDates) {
   const set = new Set(solvedDates);
@@ -45,7 +42,8 @@ function computeBestStreak(solvedDates) {
   return best;
 }
 
-function ProgressPage({ user, demoMode = false }) {
+function ProgressPage({ user, demoMode = false, onExitDemo }) {
+  const navigate = useNavigate();
   const [days, setDays] = useState([]);
   const [bookmarks, setBookmarks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -67,25 +65,52 @@ function ProgressPage({ user, demoMode = false }) {
   }, [userId]);
 
   if (demoMode || !userId) {
+    const handleSignIn = () => {
+      onExitDemo?.();
+      navigate("/login");
+    };
+
     return (
-      <div style={{ minHeight: "70vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "40px" }}>
-        <div className="card" style={{ textAlign: "center", padding: "48px 40px", maxWidth: "400px" }}>
-          <div style={{ fontSize: "40px", marginBottom: "14px" }}>📊</div>
-          <h1 style={{ fontSize: "16px", fontWeight: 700, color: "var(--text-1)", marginBottom: "8px" }}>Progress is saved with an account</h1>
-          <p style={{ fontSize: "13px", color: "var(--text-3)", lineHeight: 1.7 }}>
-            You&apos;re in demo mode, so nothing is stored. Use <strong>Exit demo</strong> in the top bar and sign in
-            with your account to save your streak, heatmap, and bookmarks.
-          </p>
+      <main className="page-shell">
+        <div className="container locked-wrap">
+          <div className="card locked-card fade-in">
+            <div className="locked-icon">
+              <Icon name="chart" size={25} />
+            </div>
+            <h1 className="locked-title">Sign in to see your progress</h1>
+            <p className="locked-text">
+              You&apos;re in demo mode, so your results stay on this device. With a free account, PrepFlow saves your
+              streak, solved history and bookmarks across devices.
+            </p>
+            <div className="locked-list">
+              {[
+                "Daily streak and best streak",
+                "Practice calendar and topic breakdown",
+                "Bookmarked questions to revisit",
+              ].map((item) => (
+                <div key={item} className="locked-list-item">
+                  <Icon name="checkCircle" size={16} />
+                  {item}
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={handleSignIn} className="btn btn-primary btn-lg btn-block">
+              <Icon name="arrowRight" size={17} />
+              Sign in or create an account
+            </button>
+          </div>
         </div>
-      </div>
+      </main>
     );
   }
 
   if (loading) {
     return (
-      <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <Spinner message="Loading progress..." />
-      </div>
+      <main className="page-shell">
+        <div className="container" style={{ minHeight: "50vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <Spinner message="Loading your progress…" />
+        </div>
+      </main>
     );
   }
 
@@ -105,6 +130,7 @@ function ProgressPage({ user, demoMode = false }) {
   const maxT = Math.max(...topicList.map((e) => e[1]), 1);
 
   const heatmap = buildHeatmap(days);
+
   const handleRemove = async (id) => {
     await removeBookmark(userId, id);
     setBookmarks((b) => b.filter((x) => x.id !== id));
@@ -112,144 +138,202 @@ function ProgressPage({ user, demoMode = false }) {
 
   const recentSolved = [...solved].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 5);
 
-  return (
-    <div className="pf-dashboard-bg" style={{ minHeight: "100vh" }}>
-      <div className="pf-dashboard-container">
+  const stats = [
+    { label: "Total solved", value: total, icon: "checkCircle", color: "green" },
+    { label: "Current streak", value: `${cur} ${cur === 1 ? "day" : "days"}`, icon: "flame", color: "orange" },
+    { label: "Best streak", value: `${best} ${best === 1 ? "day" : "days"}`, icon: "trophy", color: "yellow" },
+    { label: "Bookmarks", value: bookmarks.length, icon: "bookmark", color: "blue" },
+  ];
 
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-          <h1 style={{ fontSize: "22px", fontWeight: 800, color: "var(--text-1)", letterSpacing: "-0.4px", marginBottom: "3px" }}>My Progress</h1>
-          <p style={{ fontSize: "12px", color: "var(--text-3)" }}>Your coding journey on PrepFlow AI</p>
-        </motion.div>
+  return (
+    <main className="page-shell">
+      <div className="container fade-in">
+        <div className="page-head">
+          <div>
+            <div className="eyebrow">
+              <Icon name="chart" size={13} />
+              Your journey
+            </div>
+            <h1 className="page-title">Your progress</h1>
+            <p className="page-subtitle">
+              See your consistency, strongest topics and saved questions at a glance.
+            </p>
+          </div>
+          <div className="page-head-actions">
+            <Link to="/" className="btn btn-secondary">
+              <Icon name="arrowLeft" size={16} />
+              Today&apos;s problem
+            </Link>
+          </div>
+        </div>
 
         {/* Stats */}
-        <div className="pf-progress-stats">
-          {[
-            { emoji: "✅", label: "Total Solved", value: total, color: "var(--green)" },
-            { emoji: "🔥", label: "Current Streak", value: `${cur} ${cur === 1 ? "day" : "days"}`, color: "var(--orange)" },
-            { emoji: "🏆", label: "Best Streak", value: `${best} ${best === 1 ? "day" : "days"}`, color: "var(--yellow)" },
-            { emoji: "🔖", label: "Bookmarked", value: bookmarks.length, color: "var(--blue)" },
-          ].map(({ emoji, label, value, color }) => (
-            <div key={label} className="card card-accent-orange" style={{ borderLeftColor: color, padding: "16px 18px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "9px" }}>
-                <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.6px" }}>{label}</span>
-                <span style={{ fontSize: "18px" }}>{emoji}</span>
+        <div className="progress-stats">
+          {stats.map((stat) => (
+            <div key={stat.label} className="stat-card">
+              <div className="stat-head">
+                <span className="stat-label">{stat.label}</span>
+                <span className={`icon-tile ${stat.color} stat-icon`}>
+                  <Icon name={stat.icon} size={16} />
+                </span>
               </div>
-              <div style={{ fontSize: "22px", fontWeight: 800, color, fontVariantNumeric: "tabular-nums" }}>{value}</div>
+              <div className="stat-value">{stat.value}</div>
             </div>
           ))}
         </div>
 
         {/* Heatmap */}
-        <div className="card" style={{ marginBottom: "12px" }}>
-          <div className="section-header">
-            <div className="section-title">
-              <span style={{ fontSize: "16px" }}>📅</span>
-              Contribution Calendar
+        <section className="card" style={{ marginBottom: 16 }} aria-label="Practice calendar">
+          <div className="panel-head">
+            <div className="block-title">
+              <span className="icon-tile orange" style={{ width: 32, height: 32, borderRadius: 9 }}>
+                <Icon name="calendar" size={16} />
+              </span>
+              Practice calendar
             </div>
-            <span style={{ fontSize: "12px", color: "var(--text-3)" }}>{solvedThisYear} days solved in {currentYear}</span>
+            <span className="panel-meta">
+              {solvedThisYear} {solvedThisYear === 1 ? "day" : "days"} solved in {currentYear}
+            </span>
           </div>
           <Heatmap data={heatmap} />
-          <div style={{ display: "flex", alignItems: "center", gap: "4px", marginTop: "12px", justifyContent: "flex-end" }}>
-            <span style={{ fontSize: "10px", color: "var(--text-3)" }}>Less</span>
-            {["rgba(0,184,163,0.07)", "rgba(0,184,163,0.25)", "rgba(0,184,163,0.45)", "rgba(0,184,163,0.7)", "var(--green)"].map((c, i) => (
-              <div key={i} style={{ width: "11px", height: "11px", borderRadius: "2px", background: c, border: `1px solid ${i === 0 ? "var(--border)" : "transparent"}` }} />
-            ))}
-            <span style={{ fontSize: "10px", color: "var(--text-3)" }}>More</span>
+          <div className="heatmap-legend">
+            <span>Less</span>
+            <span className="heatmap-legend-dot" />
+            <span className="heatmap-legend-dot solved" />
+            <span>More</span>
           </div>
-        </div>
+        </section>
 
-        <div className="pf-progress-panels">
+        <div className="panels-grid">
           {/* Topics */}
-          <div className="card card-accent-orange">
-            <div className="section-title" style={{ marginBottom: "16px" }}>
-              <span style={{ fontSize: "15px" }}>🏷️</span> Topics Solved
+          <section className="card" aria-label="Topics solved">
+            <div className="panel-head">
+              <div className="block-title">
+                <span className="icon-tile orange" style={{ width: 32, height: 32, borderRadius: 9 }}>
+                  <Icon name="layers" size={16} />
+                </span>
+                Topics solved
+              </div>
             </div>
             {topicList.length === 0 ? (
-              <p style={{ fontSize: "13px", color: "var(--text-3)" }}>No data yet. Solve questions to see breakdown!</p>
-            ) : topicList.map(([t, cnt]) => (
-              <div key={t} style={{ marginBottom: "12px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "5px" }}>
-                  <span style={{ fontSize: "13px", color: "var(--text-2)" }}>{t}</span>
-                  <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--orange)" }}>{cnt}</span>
-                </div>
-                <div style={{ height: "5px", borderRadius: "3px", background: "var(--bg-elevated)", overflow: "hidden" }}>
-                  <div style={{ height: "100%", width: `${(cnt / maxT) * 100}%`, borderRadius: "3px", background: "linear-gradient(90deg, var(--orange), var(--orange-hover))", transition: "width 0.7s ease" }} />
-                </div>
+              <div className="empty-box">
+                <span className="empty-box-icon">
+                  <Icon name="layers" size={19} />
+                </span>
+                <p className="empty-box-title">No topics yet</p>
+                <p className="empty-box-text">Solve your first daily problem to see your topic breakdown here.</p>
               </div>
-            ))}
-          </div>
-
-          {/* Recent */}
-          <div className="card card-accent-green">
-            <div className="section-title" style={{ marginBottom: "16px" }}>
-              <span style={{ fontSize: "15px" }}>🕐</span> Recent Activity
-            </div>
-            {recentSolved.length === 0 ? (
-              <p style={{ fontSize: "13px", color: "var(--text-3)" }}>No activity yet. Solve your first question!</p>
             ) : (
-              recentSolved.map((d) => (
-                <div key={d.date} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", borderRadius: "6px", background: "var(--bg-elevated)", marginBottom: "6px", gap: 10 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-                    <div style={{ width: "7px", height: "7px", borderRadius: "50%", background: "var(--green)", flexShrink: 0 }} />
-                    <span style={{ fontSize: "12px", color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.topic || "Practice"}</span>
+              topicList.map(([t, cnt]) => (
+                <div key={t} className="topic-row">
+                  <div className="topic-row-head">
+                    <span className="topic-name">{t}</span>
+                    <span className="topic-count">{cnt}</span>
                   </div>
-                  <span style={{ fontSize: "11px", color: "var(--text-3)", flexShrink: 0 }}>{d.date}</span>
+                  <div className="topic-bar">
+                    <div className="topic-bar-fill" style={{ width: `${(cnt / maxT) * 100}%` }} />
+                  </div>
                 </div>
               ))
             )}
-          </div>
+          </section>
+
+          {/* Recent activity */}
+          <section className="card" aria-label="Recent activity">
+            <div className="panel-head">
+              <div className="block-title">
+                <span className="icon-tile green" style={{ width: 32, height: 32, borderRadius: 9 }}>
+                  <Icon name="clock" size={16} />
+                </span>
+                Recent activity
+              </div>
+            </div>
+            {recentSolved.length === 0 ? (
+              <div className="empty-box">
+                <span className="empty-box-icon">
+                  <Icon name="clock" size={19} />
+                </span>
+                <p className="empty-box-title">No activity yet</p>
+                <p className="empty-box-text">Solve today&apos;s problem to start building your history.</p>
+              </div>
+            ) : (
+              <div className="activity-list">
+                {recentSolved.map((d) => (
+                  <div key={d.date} className="activity-row">
+                    <div className="activity-left">
+                      <span className="activity-dot" />
+                      <span className="activity-topic">{d.topic || "Practice"}</span>
+                    </div>
+                    <span className="activity-date">{d.date}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
 
         {/* Bookmarks */}
-        <div className="card card-accent-blue">
-          <div className="section-header">
-            <div className="section-title">
-              <span style={{ fontSize: "15px" }}>🔖</span> Bookmarked Questions
+        <section className="card" aria-label="Bookmarked questions">
+          <div className="panel-head">
+            <div className="block-title">
+              <span className="icon-tile blue" style={{ width: 32, height: 32, borderRadius: 9 }}>
+                <Icon name="bookmark" size={16} />
+              </span>
+              Bookmarked questions
             </div>
-            <span style={{ fontSize: "12px", color: "var(--text-3)" }}>{bookmarks.length} saved</span>
+            <span className="panel-meta">
+              {bookmarks.length} saved
+            </span>
           </div>
+
           {bookmarks.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "24px", background: "var(--bg-elevated)", borderRadius: "8px" }}>
-              <p style={{ fontSize: "24px", marginBottom: "8px" }}>📌</p>
-              <p style={{ fontSize: "13px", color: "var(--text-3)" }}>No bookmarks yet. Click 📌 on any question to save it here.</p>
+            <div className="empty-box">
+              <span className="empty-box-icon">
+                <Icon name="bookmark" size={19} />
+              </span>
+              <p className="empty-box-title">No bookmarks yet</p>
+              <p className="empty-box-text">
+                Use the bookmark button on any daily problem to save it here for later revision.
+              </p>
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              {bookmarks.map((bm) => {
-                const ds = DIFF_MAP[bm.difficulty] || {};
-                return (
-                  <div key={bm.id} style={{ padding: "14px 16px", borderRadius: "8px", background: "var(--bg-elevated)", border: "1px solid var(--border)" }}>
-                    <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
-                      <p style={{ flex: 1, fontSize: "13px", color: "var(--text-1)", lineHeight: "1.65", fontWeight: 500 }}>{bm.question}</p>
-                      <button
-                        onClick={() => handleRemove(bm.id)}
-                        aria-label="Remove bookmark"
-                        title="Remove bookmark"
-                        style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-3)", fontSize: "14px", flexShrink: 0, padding: "2px 6px" }}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <div style={{ display: "flex", gap: "6px", marginTop: "10px", flexWrap: "wrap", alignItems: "center" }}>
-                      {bm.difficulty && <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", borderRadius: "4px", background: ds.bg, color: ds.color, border: `1px solid ${ds.border}` }}>{bm.difficulty}</span>}
-                      {bm.topic && <span style={{ fontSize: "11px", color: "var(--text-3)", background: "var(--bg-card)", padding: "2px 8px", borderRadius: "4px", border: "1px solid var(--border)" }}>{bm.topic}</span>}
-                      {bm.company && bm.company !== "General" && bm.company !== "Any" && <span style={{ fontSize: "11px", color: "var(--text-3)" }}>@{bm.company}</span>}
-                    </div>
+            <div className="bookmark-list">
+              {bookmarks.map((bm) => (
+                <article key={bm.id} className="bookmark-item">
+                  <div className="bookmark-top">
+                    <p className="bookmark-question">{bm.question}</p>
+                    <button
+                      type="button"
+                      className="btn-icon btn-icon-sm"
+                      onClick={() => handleRemove(bm.id)}
+                      aria-label="Remove bookmark"
+                      title="Remove bookmark"
+                    >
+                      <Icon name="trash" size={15} />
+                    </button>
                   </div>
-                );
-              })}
+                  <div className="bookmark-meta">
+                    {bm.difficulty && <span className={DIFF_MAP[bm.difficulty] || "diff-medium"}>{bm.difficulty}</span>}
+                    {bm.topic && <span className="badge">{bm.topic}</span>}
+                    {bm.company && bm.company !== "General" && bm.company !== "Any" && (
+                      <span className="badge badge-blue">{bm.company}</span>
+                    )}
+                  </div>
+                </article>
+              ))}
             </div>
           )}
-        </div>
-
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
 
 function buildHeatmap(days) {
   const map = {};
-  days.forEach((d) => { map[d.date] = d.solved; });
+  days.forEach((d) => {
+    map[d.date] = d.solved;
+  });
   const today = new Date();
   const result = [];
   for (let i = 363; i >= 0; i--) {
@@ -267,22 +351,28 @@ function Heatmap({ data }) {
   for (let i = 0; i < fd; i++) week.push(null);
   for (const d of data) {
     week.push(d);
-    if (week.length === 7) { weeks.push(week); week = []; }
+    if (week.length === 7) {
+      weeks.push(week);
+      week = [];
+    }
   }
   if (week.length) weeks.push(week);
+
   return (
-    <div style={{ overflowX: "auto" }}>
-      <div style={{ display: "flex", gap: "3px", width: "max-content" }}>
+    <div className="heatmap-scroll">
+      <div className="heatmap-grid">
         {weeks.map((wk, wi) => (
-          <div key={wi} style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+          <div key={wi} className="heatmap-week">
             {wk.map((d, di) =>
-              !d ? <div key={di} style={{ width: "11px", height: "11px" }} /> :
-              <div
-                key={di}
-                title={`${d.date}${d.solved ? " — Solved ✅" : ""}`}
-                className="heatmap-cell"
-                style={{ background: d.solved ? "var(--green)" : "var(--bg-elevated)", border: `1px solid ${d.solved ? "transparent" : "var(--border)"}` }}
-              />
+              !d ? (
+                <div key={di} style={{ width: 12, height: 12 }} />
+              ) : (
+                <div
+                  key={di}
+                  title={`${d.date}${d.solved ? " — Solved" : ""}`}
+                  className={`heatmap-cell${d.solved ? " solved" : ""}`}
+                />
+              )
             )}
           </div>
         ))}

@@ -163,8 +163,20 @@ function AppRoutes({
                 </>
               ) : (
                 <>
-                  <Route path="/" element={<DashboardPremium user={user} onStreakChange={onStreakChange} />} />
-                  <Route path="/progress" element={<ProgressPage user={user} demoMode={!user} />} />
+                  <Route
+                    path="/"
+                    element={
+                      <DashboardPremium
+                        user={user}
+                        onStreakChange={onStreakChange}
+                        onExitDemo={() => setDemoMode(false)}
+                      />
+                    }
+                  />
+                  <Route
+                    path="/progress"
+                    element={<ProgressPage user={user} demoMode={!user} onExitDemo={() => setDemoMode(false)} />}
+                  />
                   <Route path="/pulse" element={<PulsePage user={user} />} />
                   <Route path="/privacy" element={<LegalPage type="privacy" />} />
                   <Route path="/terms" element={<LegalPage type="terms" />} />

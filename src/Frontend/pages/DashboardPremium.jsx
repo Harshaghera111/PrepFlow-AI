@@ -1,10 +1,12 @@
-// DashboardPremium — product-level premium UI/UX
+// Dashboard — the student's daily practice workspace
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import AnswerPanel from "../components/AnswerPanel";
 import QuestionCard from "../components/QuestionCard";
 import HintCard from "../components/HintCard";
 import NewsCard from "../components/NewsCard";
+import Icon from "../components/Icon";
 import { fetchDashboardData, fetchMoreNews } from "../../Backend/services/api";
 import {
   getDayProgress,
@@ -26,6 +28,10 @@ function getGreeting() {
   if (h < 12) return "Good morning";
   if (h < 17) return "Good afternoon";
   return "Good evening";
+}
+
+function getTodayLabel() {
+  return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }).format(new Date());
 }
 
 // ── Demo-mode progress (persisted locally so refresh keeps the session) ───────
@@ -68,100 +74,80 @@ function nextDemoStreak(p) {
   return 1;
 }
 
-function SkeletonLine({ w = "100%", h = 14, br = 10, mb = 10 }) {
-  return <div className="skeleton" style={{ width: w, height: h, borderRadius: br, marginBottom: mb }} />;
+// ── Loading skeletons ─────────────────────────────────────────────────────────
+
+function SkeletonLine({ w = "100%", h = 14, style }) {
+  return <div className="skeleton" style={{ width: w, height: h, ...style }} />;
 }
 
-function SkeletonCard({ variant }) {
-  if (variant === "question") {
-    return (
-      <div className="card pf-glass-card" style={{ padding: 18 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div className="skeleton" style={{ width: 28, height: 18, borderRadius: 8 }} />
-            <SkeletonLine w="190px" h={14} br={8} mb={0} />
-          </div>
-          <div style={{ display: "flex", gap: 10 }}>
-            <div className="skeleton" style={{ width: 36, height: 36, borderRadius: 12 }} />
-            <div className="skeleton" style={{ width: 120, height: 36, borderRadius: 12 }} />
-          </div>
-        </div>
-        <SkeletonLine w="86%" h={14} br={10} mb={10} />
-        <SkeletonLine w="72%" h={14} br={10} mb={18} />
-        <div className="skeleton" style={{ width: "100%", height: 170, borderRadius: 14, marginBottom: 18 }} />
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <div className="skeleton" style={{ width: 180, height: 38, borderRadius: 12 }} />
-          <div className="skeleton" style={{ width: 160, height: 38, borderRadius: 12 }} />
-        </div>
-      </div>
-    );
-  }
-
-  if (variant === "answer") {
-    return (
-      <div className="card pf-glass-card" style={{ padding: 0, overflow: "hidden" }}>
-        <div className="skeleton" style={{ height: 54, borderRadius: 0, marginBottom: 0 }} />
-        <div style={{ padding: 12 }}>
-          <div className="skeleton" style={{ height: 260, borderRadius: 12 }} />
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 12 }}>
-            <div className="skeleton" style={{ width: 170, height: 38, borderRadius: 12 }} />
-            <div className="skeleton" style={{ width: 190, height: 38, borderRadius: 12 }} />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (variant === "hint") {
-    return (
-      <div className="card pf-glass-card" style={{ padding: 18, borderLeft: "3px solid var(--yellow)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-          <div className="skeleton" style={{ width: 34, height: 20, borderRadius: 10 }} />
-          <div className="skeleton" style={{ width: 120, height: 14, borderRadius: 10 }} />
-        </div>
-        <div className="skeleton" style={{ width: "100%", height: 92, borderRadius: 12 }} />
-      </div>
-    );
-  }
-
-  // news
+function SkeletonQuestion() {
   return (
-    <div className="card pf-glass-card" style={{ padding: 18 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+    <div className="card question-card">
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div className="skeleton" style={{ width: 34, height: 18, borderRadius: 10 }} />
-          <div className="skeleton" style={{ width: 150, height: 14, borderRadius: 10 }} />
+          <div className="skeleton" style={{ width: 34, height: 34, borderRadius: 10 }} />
+          <SkeletonLine w="150px" />
         </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <div className="skeleton" style={{ width: 38, height: 38, borderRadius: 12 }} />
-          <div className="skeleton" style={{ width: 38, height: 38, borderRadius: 12 }} />
-        </div>
+        <SkeletonLine w="110px" h={34} style={{ borderRadius: 8 }} />
       </div>
-      <div className="skeleton" style={{ width: "100%", height: 16, borderRadius: 10, marginBottom: 10 }} />
-      <div className="skeleton" style={{ width: "92%", height: 40, borderRadius: 14, marginBottom: 16 }} />
-      <div className="skeleton" style={{ width: "66%", height: 14, borderRadius: 10 }} />
+      <div className="skeleton" style={{ height: 132, borderRadius: 12, marginBottom: 18 }} />
+      <div style={{ display: "flex", gap: 10 }}>
+        <SkeletonLine w="150px" h={40} style={{ borderRadius: 10 }} />
+        <SkeletonLine w="120px" h={40} style={{ borderRadius: 10 }} />
+      </div>
     </div>
   );
 }
 
-function StatCard({ emoji, label, value, color, sub }) {
+function SkeletonAnswer() {
   return (
-    <div className="card pf-glass-card" style={{ padding: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <span style={{ fontSize: 11, fontWeight: 950, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.6px" }}>
-          {label}
-        </span>
-        <span style={{ fontSize: 18 }}>{emoji}</span>
+    <div className="card answer-card">
+      <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--border)" }}>
+        <SkeletonLine w="220px" />
       </div>
-      <div style={{ fontSize: typeof value === "number" ? 28 : 22, fontWeight: 980, color, letterSpacing: "-0.5px", lineHeight: 1, fontVariantNumeric: "tabular-nums", marginBottom: 6 }}>
-        {value}
+      <div style={{ padding: 20 }}>
+        <div className="skeleton" style={{ height: 280, borderRadius: 12 }} />
       </div>
-      <div style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 800 }}>{sub}</div>
+      <div style={{ padding: "14px 22px", borderTop: "1px solid var(--border)", display: "flex", justifyContent: "flex-end", gap: 10 }}>
+        <SkeletonLine w="110px" h={36} style={{ borderRadius: 10 }} />
+        <SkeletonLine w="140px" h={36} style={{ borderRadius: 10 }} />
+      </div>
     </div>
   );
 }
 
-export default function DashboardPremium({ user, onStreakChange }) {
+function SkeletonSide() {
+  return (
+    <>
+      <div className="card">
+        <SkeletonLine w="150px" style={{ marginBottom: 16 }} />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="skeleton" style={{ height: 52, borderRadius: 12, marginBottom: 8 }} />
+        ))}
+      </div>
+      <div className="card">
+        <SkeletonLine w="140px" style={{ marginBottom: 14 }} />
+        <SkeletonLine w="95%" h={18} />
+        <SkeletonLine w="80%" h={18} />
+        <SkeletonLine w="55%" />
+      </div>
+    </>
+  );
+}
+
+function SessionStep({ num, label, state }) {
+  const done = state === "done";
+  return (
+    <span className={`session-step${state ? ` ${state}` : ""}`}>
+      <span className="session-step-num">
+        {done ? <Icon name="check" size={11} strokeWidth={2.6} /> : num}
+      </span>
+      {label}
+    </span>
+  );
+}
+
+export default function DashboardPremium({ user, onStreakChange, onExitDemo }) {
   const [question, setQuestion] = useState("");
   const [hint, setHint] = useState("");
   const [difficulty, setDifficulty] = useState("Medium");
@@ -177,6 +163,7 @@ export default function DashboardPremium({ user, onStreakChange }) {
 
   const [showHint, setShowHint] = useState(false);
   const [solved, setSolved] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [streak, setStreak] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [bookmarkId, setBookmarkId] = useState(null);
@@ -190,7 +177,6 @@ export default function DashboardPremium({ user, onStreakChange }) {
 
   const isDemoMode = !user?.uid;
   const userId = user?.uid;
-
   const displayName = user?.displayName?.split(" ")[0] || user?.email?.split("@")[0] || "Guest";
 
   const notify = useCallback((msg) => {
@@ -214,6 +200,7 @@ export default function DashboardPremium({ user, onStreakChange }) {
       setLoading(true);
       setError("");
       setShowHint(false);
+      setAttempted(false);
       setNewsIndex(0);
       setBookmarkId(null);
       setElapsed(0);
@@ -310,9 +297,9 @@ export default function DashboardPremium({ user, onStreakChange }) {
   };
 
   const handleHint = async () => {
-    const n = !showHint;
-    setShowHint(n);
-    if (n && hintsUsed === 0) {
+    const next = !showHint;
+    setShowHint(next);
+    if (next && hintsUsed === 0) {
       if (isDemoMode) {
         const p = readDemoProgress();
         writeDemoProgress({ ...p, hintsUsed: 1 });
@@ -347,8 +334,8 @@ export default function DashboardPremium({ user, onStreakChange }) {
   const handleRefreshNews = async () => {
     setNewsLoading(true);
     try {
-      const f = await fetchMoreNews();
-      setArticles(f);
+      const fresh = await fetchMoreNews();
+      setArticles(fresh);
       setNewsIndex(0);
     } finally {
       setNewsLoading(false);
@@ -361,137 +348,167 @@ export default function DashboardPremium({ user, onStreakChange }) {
     loadData(selTopic, selCompany, true);
   };
 
+  const stepTwoState = attempted || solved ? "done" : "active";
+  const stepThreeState = solved ? "done" : attempted ? "active" : "";
+
   return (
-    <div className="pf-dashboard-bg">
-      <div className="pf-dashboard-container">
-        {/* Header */}
-        <motion.div
-          className="pf-dashboard-header pf-glass-card"
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: "easeOut" }}
-        >
+    <main className="page-shell">
+      <div className="container">
+        {/* Greeting */}
+        <div className="page-head">
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ fontWeight: 980, fontSize: 22, letterSpacing: "-0.5px", color: "var(--text-1)" }}>
-                PrepFlow AI
-              </div>
-              <span style={{ padding: "6px 10px", borderRadius: 999, background: "var(--orange-muted)", border: "1px solid var(--orange-border)", color: "var(--orange)", fontWeight: 900, fontSize: 12 }}>
-                Daily Coding Challenge
-              </span>
+            <div className="eyebrow">
+              <Icon name="sparkles" size={13} />
+              Daily practice · {getTodayLabel()}
             </div>
-            <div style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", marginTop: 4 }}>
-              Master one coding skill each day with AI hints + tech news.
-            </div>
-            <div style={{ fontSize: 12, fontWeight: 900, color: "var(--text-2)", marginTop: 6 }}>
+            <h1 className="page-title">
               {getGreeting()}, {displayName}
-              {isDemoMode && (
-                <span style={{ marginLeft: 10, padding: "2px 8px", borderRadius: 999, background: "var(--orange-muted)", border: "1px solid var(--orange-border)", color: "var(--orange)", fontSize: 11 }}>
-                  Demo
-                </span>
-              )}
-            </div>
+            </h1>
+            <p className="page-subtitle">
+              One focused problem a day. Read carefully, try your approach, then use the AI feedback to sharpen your
+              thinking.
+            </p>
           </div>
-
-          {!loading && !error && (
-            <div className="pf-timer">
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 900, whiteSpace: "nowrap" }}>
-                  {solved ? "✅ Solved in" : timerOn ? "⏱ Solving" : "⏸ Paused"}
-                </span>
-                <span style={{ fontFamily: "monospace", fontSize: 17, fontWeight: 980, color: solved ? "var(--green)" : "var(--orange)", letterSpacing: "1px" }}>
-                  {fmt(elapsed)}
-                </span>
-              </div>
-              {!solved && (
-                <button
-                  className="btn-icon"
-                  onClick={() => setTimerOn((a) => !a)}
-                  aria-label={timerOn ? "Pause timer" : "Resume timer"}
-                  title={timerOn ? "Pause timer" : "Resume timer"}
-                  style={{ width: 28, height: 28 }}
-                >
-                  {timerOn ? "⏸" : "▶"}
-                </button>
-              )}
-            </div>
-          )}
-        </motion.div>
-
-        {/* Stats */}
-        {!loading && !error && (
-          <motion.div className="pf-stats-grid" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-            <StatCard emoji="🔥" label="Day Streak" value={streak} color="var(--orange)" sub={streak === 0 ? "Start today!" : "Keep it up!"} />
-            <StatCard emoji={solved ? "✅" : "○"} label="Today" value={solved ? "Solved!" : "Unsolved"} color={solved ? "var(--green)" : "var(--text-1)"} sub={solved ? "Great work!" : "Give it a try"} />
-            <StatCard emoji="💡" label="Hints Used" value={hintsUsed} color="var(--yellow)" sub="Use wisely" />
-          </motion.div>
-        )}
-
-        {/* Filters */}
-        <div className="pf-filters pf-glass-card">
-          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 10 }}>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 950, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.7px", marginBottom: 10 }}>
-                Topic
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {TOPICS.map((t) => (
-                  <button key={t} onClick={() => handleTopicChange(t)} className={`tag${selTopic === t ? " active" : ""}`}>
-                    {t}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 950, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.7px", marginBottom: 10 }}>
-                Company
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {COMPANIES.map((c) => (
-                  <button key={c} onClick={() => handleCompanyChange(c)} className={`tag${selCompany === c ? " active-blue" : ""}`}>
-                    {c === "Any" ? "🏢 Any" : c}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div className="page-head-actions">
+            <Link to="/pulse" className="btn btn-secondary">
+              <Icon name="calendar" size={16} />
+              Plan your day
+            </Link>
           </div>
         </div>
 
-        {/* Main */}
+        {isDemoMode && (
+          <div className="demo-banner">
+            <div className="demo-banner-text">
+              <Icon name="info" size={16} />
+              <span>
+                <strong>You&apos;re exploring in demo mode.</strong> Everything works — progress is saved on this device
+                only.
+              </span>
+            </div>
+            <Link to="/login" className="btn btn-primary btn-sm" onClick={onExitDemo}>
+              <Icon name="logout" size={14} />
+              Sign in to save progress
+            </Link>
+          </div>
+        )}
+
+        {/* Today's plan stepper */}
+        <div className="session-strip" aria-label="Today's plan">
+          <span className="session-title">
+            <Icon name="target" size={15} />
+            Today&apos;s plan
+          </span>
+          <div className="session-steps">
+            <SessionStep num="1" label="Read the problem" state={loading ? "" : "done"} />
+            <SessionStep num="2" label="Write & check your answer" state={stepTwoState} />
+            <SessionStep num="3" label="Mark it solved" state={stepThreeState} />
+          </div>
+        </div>
+
+        {/* Practice focus */}
+        <section className="card filter-card" aria-label="Practice focus">
+          <div className="filter-bar">
+            <div className="filter-field">
+              <label htmlFor="topic-filter" className="filter-label">
+                <Icon name="layers" size={12} />
+                Topic
+              </label>
+              <select
+                id="topic-filter"
+                className="select-input"
+                value={selTopic}
+                onChange={(e) => handleTopicChange(e.target.value)}
+                disabled={loading}
+              >
+                {TOPICS.map((t) => (
+                  <option key={t} value={t}>
+                    {t === "Any" ? "Any topic" : t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="filter-field">
+              <label htmlFor="company-filter" className="filter-label">
+                <Icon name="trophy" size={12} />
+                Company
+              </label>
+              <select
+                id="company-filter"
+                className="select-input"
+                value={selCompany}
+                onChange={(e) => handleCompanyChange(e.target.value)}
+                disabled={loading}
+              >
+                {COMPANIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c === "Any" ? "Any company" : c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="filter-hint">
+              <Icon name="info" size={15} />
+              Pick a topic or company for a focused question — changing it loads a fresh problem.
+            </div>
+          </div>
+        </section>
+
+        {/* Workspace */}
         <AnimatePresence mode="wait">
           {loading && (
-            <motion.div key="loading" className="pf-dashboard-grid" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                <SkeletonCard variant="question" />
-                <SkeletonCard variant="answer" />
-                <SkeletonCard variant="hint" />
+            <motion.div
+              key="loading"
+              className="dashboard-grid"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+            >
+              <div className="dashboard-main">
+                <SkeletonQuestion />
+                <SkeletonAnswer />
               </div>
-              <div>
-                <SkeletonCard variant="news" />
-              </div>
+              <aside className="dashboard-side">
+                <SkeletonSide />
+              </aside>
             </motion.div>
           )}
 
           {!loading && error && (
             <motion.div
               key="error"
-              className="card pf-glass-card"
-              initial={{ opacity: 0, y: 10 }}
+              className="card"
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              style={{ textAlign: "center", padding: 46, borderLeft: "3px solid var(--red)" }}
+              role="alert"
+              style={{ textAlign: "center", padding: "44px 24px" }}
             >
-              <div style={{ fontSize: 34, marginBottom: 12 }}>⚠️</div>
-              <div style={{ color: "var(--red)", fontWeight: 900, marginBottom: 14, fontSize: 13 }}>{error}</div>
-              <button className="btn btn-outline" onClick={() => loadData(selTopic, selCompany)}>
-                ↺ Retry
+              <span className="icon-tile red" style={{ width: 46, height: 46, borderRadius: 13, margin: "0 auto 14px" }}>
+                <Icon name="alert" size={21} />
+              </span>
+              <h2 className="block-title" style={{ justifyContent: "center", marginBottom: 6 }}>
+                Couldn&apos;t load today&apos;s problem
+              </h2>
+              <p style={{ color: "var(--text-2)", fontSize: 13.5, marginBottom: 18 }}>{error}</p>
+              <button type="button" className="btn btn-primary" onClick={() => loadData(selTopic, selCompany)}>
+                <Icon name="refresh" size={15} />
+                Try again
               </button>
             </motion.div>
           )}
 
           {!loading && !error && (
-            <motion.div key="content" className="pf-dashboard-grid" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <motion.div
+              key="content"
+              className="dashboard-grid"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22 }}
+            >
+              <div className="dashboard-main">
                 <QuestionCard
                   question={question}
                   difficulty={difficulty}
@@ -507,30 +524,91 @@ export default function DashboardPremium({ user, onStreakChange }) {
                   onNewQuestion={handleNewQuestion}
                 />
 
+                <AnimatePresence initial={false}>
+                  {showHint && (
+                    <motion.div
+                      key="hint"
+                      initial={{ opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <HintCard hint={hint} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
                 <AnswerPanel
                   key={question}
                   question={question}
                   userId={isDemoMode ? null : userId}
                   solved={solved}
                   onSolved={handleAiSolved}
+                  onResult={() => setAttempted(true)}
                 />
-
-                <AnimatePresence initial={false}>
-                  {showHint && (
-                    <motion.div
-                      key="hint"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 8 }}
-                      transition={{ duration: 0.22, ease: "easeOut" }}
-                    >
-                      <HintCard hint={hint} />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
               </div>
 
-              <div>
+              <aside className="dashboard-side">
+                {/* Momentum card */}
+                <section className="card" aria-label="Your momentum">
+                  <div className="momentum-head">
+                    <div className="block-title">
+                      <span className="icon-tile orange" style={{ width: 32, height: 32, borderRadius: 9 }}>
+                        <Icon name="flame" size={16} />
+                      </span>
+                      Your momentum
+                    </div>
+                    <div className="momentum-timer">
+                      <span className="timer-label">{solved ? "Solved in" : timerOn ? "Focus" : "Paused"}</span>
+                      <span className={`timer-value${solved ? " done" : ""}`}>{fmt(elapsed)}</span>
+                      {!solved && (
+                        <button
+                          type="button"
+                          className="btn-icon btn-icon-sm"
+                          onClick={() => setTimerOn((a) => !a)}
+                          aria-label={timerOn ? "Pause timer" : "Resume timer"}
+                          title={timerOn ? "Pause timer" : "Resume timer"}
+                        >
+                          <Icon name={timerOn ? "pause" : "play"} size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="momentum-list">
+                    <div className={`momentum-row${streak > 0 ? " warm" : ""}`}>
+                      <span className="icon-tile orange" style={{ width: 34, height: 34, borderRadius: 9 }}>
+                        <Icon name="flame" size={16} />
+                      </span>
+                      <span className="momentum-label">Current streak</span>
+                      <span className="momentum-value">
+                        {streak} {streak === 1 ? "day" : "days"}
+                      </span>
+                    </div>
+                    <div className={`momentum-row${solved ? " good" : ""}`}>
+                      <span className={`icon-tile${solved ? " green" : ""}`} style={{ width: 34, height: 34, borderRadius: 9 }}>
+                        <Icon name={solved ? "checkCircle" : "target"} size={16} />
+                      </span>
+                      <span className="momentum-label">Today&apos;s problem</span>
+                      <span className="momentum-value">{solved ? "Solved" : "In progress"}</span>
+                    </div>
+                    <div className="momentum-row">
+                      <span className="icon-tile yellow" style={{ width: 34, height: 34, borderRadius: 9 }}>
+                        <Icon name="lightbulb" size={16} />
+                      </span>
+                      <span className="momentum-label">Hints used today</span>
+                      <span className="momentum-value">{hintsUsed}</span>
+                    </div>
+                  </div>
+
+                  <p className="momentum-foot">
+                    <Icon name="info" size={15} />
+                    {solved
+                      ? "Nice work today. Come back tomorrow to keep your streak alive."
+                      : "Mark the problem solved after you check your answer to keep your streak."}
+                  </p>
+                </section>
+
                 <NewsCard
                   articles={articles}
                   newsIndex={newsIndex}
@@ -540,17 +618,17 @@ export default function DashboardPremium({ user, onStreakChange }) {
                   onSetIndex={setNewsIndex}
                   onRefresh={handleRefreshNews}
                 />
-              </div>
+              </aside>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
       {toast && (
-        <div className="pf-toast" role="status" aria-live="polite">
+        <div className="toast" role="status" aria-live="polite">
           {toast}
         </div>
       )}
-    </div>
+    </main>
   );
 }

@@ -1,537 +1,408 @@
-// Landing — modern, premium hero + parallax background
-import React, { useEffect, useMemo, useRef, useState } from "react";
+// Landing — student-focused product page for PrepFlow AI
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { AnimatePresence, motion, useScroll, useTransform } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { Brand } from "../components/Brand";
+import Icon from "../components/Icon";
 
-function ParticleCanvas() {
-  const canvasRef = useRef(null);
+const STEPS = [
+  {
+    num: "1",
+    title: "Set your focus",
+    text: "Choose a topic or company — or keep the daily mix. You get one relevant interview-style problem instead of an endless backlog.",
+  },
+  {
+    num: "2",
+    title: "Think it through",
+    text: "Reveal a hint only if you're stuck, then write your solution in code or explain your approach in plain English.",
+  },
+  {
+    num: "3",
+    title: "Get feedback & build momentum",
+    text: "AI tells you what's working and what to improve. Mark the problem solved to grow your streak and track progress.",
+  },
+];
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+const FEATURES = [
+  {
+    icon: "target",
+    color: "orange",
+    title: "One focused daily problem",
+    text: "A single interview-style question each day, matched to the topic or company you want to practice.",
+  },
+  {
+    icon: "lightbulb",
+    color: "yellow",
+    title: "Hints that guide, not spoil",
+    text: "Get a nudge in the right direction when you're stuck — without giving away the whole solution.",
+  },
+  {
+    icon: "message",
+    color: "blue",
+    title: "Feedback on code or explanation",
+    text: "Not ready to code? Explain your approach in plain English and get clear, actionable AI feedback.",
+  },
+  {
+    icon: "terminal",
+    color: "green",
+    title: "Run code in five languages",
+    text: "JavaScript, Python, Java, C++ and TypeScript — with instant output right beside the problem.",
+  },
+  {
+    icon: "chart",
+    color: "orange",
+    title: "Streaks, heatmap & bookmarks",
+    text: "Stay consistent with a daily streak calendar, see your progress by topic, and save questions to revisit.",
+  },
+  {
+    icon: "listChecks",
+    color: "blue",
+    title: "PrepFlow Pulse for your week",
+    text: "Track assignments, hackathons and study sessions with deadlines and reminders in one calm place.",
+  },
+];
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    let raf = 0;
-    let running = true;
-    const isMobile = window.innerWidth < 640;
-
-    const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
-      canvas.style.width = `${window.innerWidth}px`;
-      canvas.style.height = `${window.innerHeight}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-
-    resize();
-
-    const rand = (min, max) => min + Math.random() * (max - min);
-    const particles = Array.from({ length: isMobile ? 55 : 90 }).map(() => ({
-      x: rand(0, window.innerWidth),
-      y: rand(0, window.innerHeight),
-      vx: reduceMotion ? 0 : rand(-0.2, 0.2),
-      vy: reduceMotion ? 0 : rand(-0.12, 0.12),
-      r: rand(1, 2.4),
-      a: rand(0.18, 0.55),
-    }));
-
-    const draw = () => {
-      if (!running) return;
-
-      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-
-      // Gradient wash for softness
-      const g = ctx.createRadialGradient(
-        window.innerWidth * 0.25,
-        window.innerHeight * 0.15,
-        30,
-        window.innerWidth * 0.6,
-        window.innerHeight * 0.7,
-        Math.max(window.innerWidth, window.innerHeight) * 0.7
-      );
-      g.addColorStop(0, "rgba(255,161,22,0.10)");
-      g.addColorStop(0.55, "rgba(59,130,246,0.06)");
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
-
-      for (const p of particles) {
-        p.x += p.vx;
-        p.y += p.vy;
-
-        // Wrap around edges
-        if (p.x < -10) p.x = window.innerWidth + 10;
-        if (p.x > window.innerWidth + 10) p.x = -10;
-        if (p.y < -10) p.y = window.innerHeight + 10;
-        if (p.y > window.innerHeight + 10) p.y = -10;
-
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255,161,22,${p.a})`;
-        ctx.fill();
-      }
-
-      // Connect a few nearby points (disabled on mobile for performance)
-      if (!isMobile) {
-        for (let i = 0; i < particles.length; i += 2) {
-          for (let j = i + 1; j < i + 8 && j < particles.length; j++) {
-            const a = particles[i];
-            const b = particles[j];
-            const dx = a.x - b.x;
-            const dy = a.y - b.y;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < 140) {
-              const alpha = (1 - dist / 140) * 0.18;
-              ctx.strokeStyle = `rgba(255,161,22,${alpha})`;
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.moveTo(a.x, a.y);
-              ctx.lineTo(b.x, b.y);
-              ctx.stroke();
-            }
-          }
-        }
-      }
-
-      if (reduceMotion) return; // static single frame
-      raf = window.requestAnimationFrame(draw);
-    };
-
-    raf = window.requestAnimationFrame(draw);
-    window.addEventListener("resize", resize);
-
-    return () => {
-      running = false;
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
-    };
-  }, []);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        pointerEvents: "none",
-        opacity: 0.95,
-        filter: "saturate(1.15)",
-      }}
-    />
-  );
-}
+const TOPICS = [
+  "Arrays",
+  "Strings",
+  "Hashing",
+  "Two Pointers",
+  "Stack",
+  "Binary Search",
+  "Sorting",
+  "Trees",
+  "Graphs",
+  "Dynamic Programming",
+  "Google",
+  "Amazon",
+  "Meta",
+  "Microsoft",
+  "Apple",
+  "Netflix",
+  "Uber",
+];
 
 function Landing({ theme, onToggleTheme, onStartDemo }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { scrollY } = useScroll();
-  const heroY = useTransform(scrollY, [0, 500], [0, -34]);
-  const heroScale = useTransform(scrollY, [0, 500], [1, 0.985]);
 
-  const features = useMemo(
-    () => [
-      ["🧠 AI Questions + Hints", "Daily practice with clear hints that don't spoil the challenge."],
-      ["⚡ Instant Feedback", "Check your approach and get focused improvement tips."],
-      ["📰 Tech News", "Stay updated with short, relevant headlines while you study."],
-      ["🔥 Streaks That Matter", "Build consistency like a real learning platform."],
-    ],
-    []
-  );
+  const closeMenu = () => setMenuOpen(false);
 
-  const steps = useMemo(
-    () => [
-      ["1", "Pick a focus", "Choose a topic or company — or take the daily mix."],
-      ["2", "Solve & check", "Write code or explain your approach, then get AI feedback."],
-      ["3", "Build your streak", "Mark it solved and watch your progress heatmap grow."],
-    ],
-    []
-  );
+  const startDemo = () => {
+    closeMenu();
+    onStartDemo();
+  };
 
   return (
-    <div
-      className="pf-landing-bg"
-      style={{
-        minHeight: "100vh",
-        position: "relative",
-        overflow: "hidden",
-        display: "flex",
-        flexDirection: "column",
-      }}
-    >
-      <ParticleCanvas />
-
+    <div className="landing">
       {/* Top nav */}
-      <motion.nav
-        className="pf-nav-glass"
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: "easeOut" }}
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 50,
-          height: 64,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0 22px",
-        }}
-      >
-        <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10 }}>
-          <div
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 9,
-              background: "var(--orange)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontWeight: 900,
-              color: "#1a1a1a",
-              boxShadow: "0 10px 30px rgba(255,161,22,0.25)",
-            }}
-          >
-            P
-          </div>
-          <div style={{ fontWeight: 900, color: "var(--text-1)" }}>
-            PrepFlow <span style={{ color: "var(--orange)" }}>AI</span>
-          </div>
-        </Link>
+      <nav className="landing-nav">
+        <div className="container landing-nav-inner">
+          <Brand to="/" />
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button
-            className="pf-theme-toggle-landing pf-glass-btn"
-            onClick={onToggleTheme}
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            style={{ width: 34, height: 34, borderRadius: 10, cursor: "pointer", fontSize: 14 }}
-          >
-            {theme === "dark" ? "☀️" : "🌙"}
-          </button>
+          <div className="nav-links landing-nav-links">
+            <a href="#how-it-works" className="nav-link">
+              How it works
+            </a>
+            <a href="#features" className="nav-link">
+              Features
+            </a>
+            <a href="#topics" className="nav-link">
+              Topics
+            </a>
+          </div>
 
-          <div className="pf-landing-desktop-actions" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <Link
-              to="/login"
-              className="btn btn-outline pf-glass-btn"
-              style={{
-                textDecoration: "none",
-                padding: "9px 14px",
-                fontWeight: 700,
-                borderRadius: 10,
-              }}
+          <div className="landing-nav-actions">
+            <button
+              type="button"
+              className="btn-icon"
+              onClick={onToggleTheme}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             >
+              <Icon name={theme === "dark" ? "sun" : "moon"} size={17} />
+            </button>
+
+            <Link to="/login" className="btn btn-secondary desktop-only">
               Sign in
             </Link>
+            <button type="button" className="btn btn-primary desktop-only" onClick={startDemo}>
+              Start practice
+            </button>
 
-            <motion.button
-              whileHover={{ y: -1, boxShadow: "0 10px 30px rgba(255,161,22,0.25)" }}
-              whileTap={{ scale: 0.98 }}
-              onClick={onStartDemo}
-              className="btn btn-orange"
-              style={{ padding: "10px 16px", borderRadius: 10, fontWeight: 800 }}
+            <button
+              type="button"
+              className="btn-icon landing-hamburger"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
+              aria-controls="landing-mobile-menu"
             >
-              Start Challenge
-            </motion.button>
+              <Icon name={menuOpen ? "x" : "menu"} size={19} />
+            </button>
           </div>
-
-          <button
-            className="pf-landing-hamburger pf-glass-btn"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
-            aria-expanded={menuOpen}
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
-              cursor: "pointer",
-              fontSize: 18,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            {menuOpen ? "✕" : "☰"}
-          </button>
         </div>
-      </motion.nav>
+      </nav>
 
       <AnimatePresence>
         {menuOpen && (
           <motion.div
-            className="pf-nav-dropdown pf-landing-dropdown"
-            initial={{ opacity: 0, y: -6 }}
+            id="landing-mobile-menu"
+            className="mobile-menu landing-mobile-menu"
+            initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.16 }}
           >
-            <div className="pf-nav-dropdown-inner">
-              <Link
-                to="/login"
-                className="btn btn-outline"
-                style={{
-                  textDecoration: "none",
-                  width: "100%",
-                  justifyContent: "center",
-                  padding: "12px 16px",
-                  borderRadius: 12,
-                }}
-                onClick={() => setMenuOpen(false)}
-              >
-                Sign in
-              </Link>
-
-              <motion.button
-                whileTap={{ scale: 0.98 }}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onStartDemo();
-                }}
-                className="btn btn-orange"
-                style={{ width: "100%", justifyContent: "center", padding: "12px 16px", borderRadius: 12, fontWeight: 900 }}
-              >
-                Start Challenge
-              </motion.button>
+            <div className="mobile-menu-inner">
+              <a href="#how-it-works" className="nav-link" onClick={closeMenu}>
+                How it works
+              </a>
+              <a href="#features" className="nav-link" onClick={closeMenu}>
+                Features
+              </a>
+              <a href="#topics" className="nav-link" onClick={closeMenu}>
+                Topics
+              </a>
+              <div className="mobile-menu-actions">
+                <Link to="/login" className="btn btn-secondary" onClick={closeMenu}>
+                  Sign in
+                </Link>
+                <button type="button" className="btn btn-primary" onClick={startDemo}>
+                  Start practice
+                </button>
+              </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Hero */}
-      <div style={{ maxWidth: 1060, margin: "0 auto", padding: "clamp(44px, 7vw, 64px) 16px 0", width: "100%", position: "relative", zIndex: 1, flex: 1 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 18 }}>
-          <motion.div
-            style={{
-              y: heroY,
-              scale: heroScale,
-            }}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: "easeOut" }}
-          >
-            <div className="pf-hero-glass" style={{ padding: "26px 22px", borderRadius: 18 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
-                <span
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: 999,
-                    background: "var(--orange-muted)",
-                    border: "1px solid var(--orange-border)",
-                    color: "var(--orange)",
-                    fontWeight: 800,
-                    fontSize: 12,
-                  }}
-                >
-                  Daily coding + AI hints
-                </span>
-                <span style={{ color: "var(--text-3)", fontSize: 12, fontWeight: 600 }}>
-                  Built for consistency, not randomness
-                </span>
-              </div>
-
-              <h1
-                style={{
-                  fontSize: "clamp(34px, 4.5vw, 56px)",
-                  lineHeight: 1.04,
-                  marginBottom: 12,
-                  fontWeight: 950,
-                  letterSpacing: "-1.2px",
-                  color: "var(--text-1)",
-                }}
-              >
-                Master Coding Daily with AI
-              </h1>
-              <p style={{ maxWidth: 650, color: "var(--text-2)", fontSize: 16, lineHeight: 1.75, marginBottom: 18 }}>
-                PrepFlow AI delivers one focused question per day, smart hints when you need them, and quick tech news—so you
-                stay sharp for interviews.
-              </p>
-
-              <div className="pf-landing-hero-actions" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-                <motion.button
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={onStartDemo}
-                  className="btn btn-orange"
-                  style={{ padding: "12px 18px", borderRadius: 12, fontWeight: 900, fontSize: 14 }}
-                >
-                  Start Challenge
-                </motion.button>
-                <Link
-                  to="/login"
-                  style={{
-                    textDecoration: "none",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "12px 18px",
-                    borderRadius: 12,
-                    border: "1px solid var(--glass-border-strong)",
-                    background: "var(--glass-bg-soft)",
-                    color: "var(--text-1)",
-                    fontWeight: 800,
-                  }}
-                  className="pf-landing-secondary"
-                >
-                  Sign in for full progress
-                </Link>
-              </div>
-
-              <div style={{ display: "flex", gap: 14, marginTop: 18, flexWrap: "wrap" }}>
-                {[
-                  { title: "1 question/day", sub: "Focused practice" },
-                  { title: "Smart hints", sub: "Reveal when ready" },
-                  { title: "Fresh tech news", sub: "Short & relevant" },
-                ].map((x) => (
-                  <motion.div
-                    key={x.title}
-                    whileHover={{ y: -2 }}
-                    transition={{ type: "spring", stiffness: 260, damping: 18 }}
-                    style={{
-                      flex: "1 1 160px",
-                      minWidth: 150,
-                      padding: "12px 14px",
-                      borderRadius: 14,
-                      background: "var(--glass-bg-soft)",
-                      border: "1px solid var(--glass-border)",
-                    }}
-                  >
-                    <div style={{ fontWeight: 900, color: "var(--text-1)", marginBottom: 4 }}>{x.title}</div>
-                    <div style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 600 }}>{x.sub}</div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Features */}
-          <motion.div
-            className="pf-features-grid"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.15, ease: "easeOut" }}
-            style={{ marginTop: 8 }}
-          >
-            {features.map(([title, desc]) => (
+      <main className="landing-main">
+        {/* Hero */}
+        <section className="landing-hero">
+          <div className="container">
+            <div className="hero-grid">
               <motion.div
-                key={title}
-                className="pf-feature-card"
-                whileHover={{ y: -2 }}
-                transition={{ type: "spring", stiffness: 280, damping: 20 }}
+                className="hero-content"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, ease: "easeOut" }}
               >
-                <div style={{ fontSize: 18, marginBottom: 8 }}>{title.split(" ")[0]}</div>
-                <div style={{ fontWeight: 900, color: "var(--text-1)", marginBottom: 6 }}>{title}</div>
-                <div style={{ color: "var(--text-2)", lineHeight: 1.65, fontSize: 13 }}>{desc}</div>
-              </motion.div>
-            ))}
-          </motion.div>
+                <span className="hero-eyebrow">
+                  <span className="hero-eyebrow-dot">
+                    <Icon name="sparkles" size={11} />
+                  </span>
+                  Built for students preparing for placements
+                </span>
 
-          {/* How it works */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.2, ease: "easeOut" }}
-            style={{ marginTop: 4 }}
-          >
-            <div style={{ fontSize: 12, fontWeight: 900, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 10 }}>
-              How it works
+                <h1 className="hero-title">
+                  Build real interview confidence, <span className="hero-highlight">one problem a day.</span>
+                </h1>
+
+                <p className="hero-lead">
+                  PrepFlow AI gives you a focused daily coding question, helpful hints when you&apos;re stuck, and
+                  instant feedback on your code or explanation — so you always know what to practice next.
+                </p>
+
+                <div className="hero-actions">
+                  <button type="button" className="btn btn-primary btn-lg" onClick={startDemo}>
+                    Start daily challenge
+                    <Icon name="arrowRight" size={17} />
+                  </button>
+                  <Link to="/login" className="btn btn-secondary btn-lg">
+                    Sign in to save progress
+                  </Link>
+                </div>
+
+                <div className="hero-meta">
+                  <span className="hero-meta-item">
+                    <Icon name="checkCircle" size={15} />
+                    No account needed to try
+                  </span>
+                  <span className="hero-meta-item">
+                    <Icon name="checkCircle" size={15} />
+                    Works on phone &amp; desktop
+                  </span>
+                  <span className="hero-meta-item">
+                    <Icon name="checkCircle" size={15} />
+                    Free to use
+                  </span>
+                </div>
+              </motion.div>
+
+              {/* Product preview */}
+              <motion.div
+                className="hero-preview"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.12, ease: "easeOut" }}
+              >
+                <div className="preview-card">
+                  <div className="preview-top">
+                    <span className="preview-label">
+                      <Icon name="target" size={13} />
+                      Today&apos;s problem
+                    </span>
+                    <span className="badge badge-green">Easy · Hashing</span>
+                  </div>
+
+                  <div className="preview-problem">
+                    <strong>Two Sum</strong>
+                    Given an array of integers nums and a target, return the indices of the two numbers that add up to
+                    the target.
+                  </div>
+
+                  <pre className="preview-code">
+                    <span className="tok-kw">function</span> <span className="tok-fn">twoSum</span>(nums, target) {"{"}
+                    {"\n"}  <span className="tok-kw">const</span> seen = <span className="tok-kw">new</span> Map();
+                    {"\n"}  <span className="tok-kw">for</span> (<span className="tok-kw">let</span> i = 0; i &lt; nums.length; i++) {"{"}
+                    {"\n"}    <span className="tok-kw">const</span> need = target - nums[i];
+                    {"\n"}    <span className="tok-kw">if</span> (seen.has(need)) <span className="tok-kw">return</span> [seen.get(need), i];
+                    {"\n"}    seen.set(nums[i], i);
+                    {"\n"}  {"}"}
+                    {"\n"}{"}"}
+                  </pre>
+
+                  <div className="preview-result">
+                    <span className="preview-result-icon">
+                      <Icon name="check" size={14} strokeWidth={2.6} />
+                    </span>
+                    <div>
+                      <div className="preview-result-title">Correct — O(n) time, O(n) space</div>
+                      <div className="preview-result-text">
+                        Clean single-pass solution. Mention why one pass is enough to make your explanation stronger.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="preview-float">
+                  <Icon name="flame" size={15} />
+                  7 day streak
+                </div>
+              </motion.div>
             </div>
-            <div className="pf-features-grid">
-              {steps.map(([num, title, desc]) => (
-                <div key={num} className="pf-feature-card" style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-                  <div
-                    style={{
-                      width: 28, height: 28, borderRadius: 9, flexShrink: 0,
-                      background: "var(--orange-muted)", border: "1px solid var(--orange-border)",
-                      color: "var(--orange)", fontWeight: 900, fontSize: 13,
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                    }}
-                  >
-                    {num}
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 900, color: "var(--text-1)", marginBottom: 4 }}>{title}</div>
-                    <div style={{ color: "var(--text-2)", lineHeight: 1.6, fontSize: 13 }}>{desc}</div>
-                  </div>
+          </div>
+        </section>
+
+        {/* How it works */}
+        <section className="landing-section" id="how-it-works">
+          <div className="container">
+            <div className="landing-section-head">
+              <span className="eyebrow">A simple daily routine</span>
+              <h2 className="landing-section-title">Three steps. Fifteen focused minutes.</h2>
+              <p className="landing-section-lead">
+                No overwhelming backlog or confusing dashboards. A clear routine that helps you build momentum and
+                actually understand the patterns behind interview questions.
+              </p>
+            </div>
+
+            <div className="steps-grid">
+              {STEPS.map((step) => (
+                <div key={step.num} className="step-card">
+                  <span className="step-number">{step.num}</span>
+                  <h3 className="step-title">{step.title}</h3>
+                  <p className="step-text">{step.text}</p>
                 </div>
               ))}
             </div>
-          </motion.div>
+          </div>
+        </section>
 
-          {/* CTA strip */}
-          <motion.div
-            className="pf-cta-strip"
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.25, ease: "easeOut" }}
-            style={{
-              marginTop: 12,
-              padding: 18,
-              borderRadius: 18,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: 12,
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 950, fontSize: 18, color: "var(--text-1)", marginBottom: 3 }}>
-                Ready to build daily momentum?
-              </div>
-              <div style={{ color: "var(--text-3)", fontSize: 13, fontWeight: 600 }}>
-                Start free in demo mode and see how your daily challenge feels.
+        {/* Features */}
+        <section className="landing-section" id="features">
+          <div className="container">
+            <div className="landing-section-head">
+              <span className="eyebrow">Everything you need to practice well</span>
+              <h2 className="landing-section-title">Built for the way students actually study</h2>
+              <p className="landing-section-lead">
+                Practice, check your thinking, track your consistency and plan your week — all in one focused workspace.
+              </p>
+            </div>
+
+            <div className="features-grid">
+              {FEATURES.map((feature) => (
+                <div key={feature.title} className="feature-card">
+                  <span className={`icon-tile ${feature.color} feature-icon`}>
+                    <Icon name={feature.icon} size={19} />
+                  </span>
+                  <h3 className="feature-title">{feature.title}</h3>
+                  <p className="feature-text">{feature.text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Topics */}
+        <section className="landing-section" id="topics" style={{ paddingTop: 0 }}>
+          <div className="container">
+            <div className="card" style={{ padding: "clamp(22px, 4vw, 32px)" }}>
+              <span className="eyebrow">Practice what interviews test</span>
+              <h2 className="landing-section-title" style={{ fontSize: "clamp(21px, 2.6vw, 26px)", marginBottom: 8 }}>
+                Topics and companies, ready when you are
+              </h2>
+              <p className="landing-section-lead" style={{ maxWidth: 620 }}>
+                Filter your daily problem by the data structures and patterns that come up most in placements — or
+                practice with questions styled around top tech companies.
+              </p>
+              <div className="topic-cloud">
+                {TOPICS.map((item) => (
+                  <span key={item} className="topic-pill">
+                    {item}
+                  </span>
+                ))}
               </div>
             </div>
-            <motion.button
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={onStartDemo}
-              className="btn btn-orange"
-              style={{ padding: "11px 16px", borderRadius: 12, fontWeight: 900 }}
-            >
-              Start Challenge
-            </motion.button>
-          </motion.div>
-        </div>
-      </div>
+          </div>
+        </section>
+
+        {/* CTA */}
+        <section className="landing-section" style={{ paddingTop: 0 }}>
+          <div className="container">
+            <div className="cta-band">
+              <div>
+                <h2 className="cta-band-title">Ready to make practice a habit?</h2>
+                <p className="cta-band-text">
+                  Start with today&apos;s challenge — no account needed. Create a free account whenever you&apos;re
+                  ready to save your streak, progress and bookmarks.
+                </p>
+              </div>
+              <div className="hero-actions">
+                <button type="button" className="btn btn-primary btn-lg" onClick={startDemo}>
+                  Start daily challenge
+                  <Icon name="arrowRight" size={17} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
 
       {/* Footer */}
-      <footer
-        className="pf-landing-footer"
-        style={{
-          position: "relative",
-          zIndex: 1,
-          marginTop: 32,
-          padding: "18px 22px",
-          borderTop: "1px solid var(--glass-border)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 10,
-          fontSize: 12,
-          color: "var(--text-3)",
-        }}
-      >
-        <span>© {new Date().getFullYear()} PrepFlow AI</span>
-        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-          <Link to="/login" style={{ color: "var(--text-2)", textDecoration: "none", fontWeight: 600 }}>Sign in</Link>
-          <Link to="/privacy" style={{ color: "var(--text-2)", textDecoration: "none", fontWeight: 600 }}>Privacy</Link>
-          <Link to="/terms" style={{ color: "var(--text-2)", textDecoration: "none", fontWeight: 600 }}>Terms</Link>
-          <a
-            href="https://github.com/Harshaghera111/PrepFlow-AI"
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ color: "var(--text-2)", textDecoration: "none", fontWeight: 600 }}
-          >
-            GitHub
-          </a>
+      <footer className="landing-footer">
+        <div className="container footer-inner">
+          <span>© {new Date().getFullYear()} PrepFlow AI · Built for students preparing for placements.</span>
+          <div className="footer-links">
+            <Link to="/login" className="footer-link">
+              Sign in
+            </Link>
+            <Link to="/privacy" className="footer-link">
+              Privacy
+            </Link>
+            <Link to="/terms" className="footer-link">
+              Terms
+            </Link>
+            <a
+              href="https://github.com/Harshaghera111/PrepFlow-AI"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="footer-link"
+              style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+            >
+              <Icon name="github" size={14} />
+              GitHub
+            </a>
+          </div>
         </div>
       </footer>
     </div>

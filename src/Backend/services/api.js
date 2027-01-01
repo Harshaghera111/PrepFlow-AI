@@ -48,6 +48,62 @@ const FALLBACK_QUESTIONS = [
     topic: "Trees",
     company: "Google",
   },
+  {
+    question:
+      "Given an integer array nums, find the contiguous subarray with the largest sum and return that sum. Example: nums = [-2, 1, -3, 4, -1, 2, 1, -5, 4] → Output: 6 (the subarray [4, -1, 2, 1]).",
+    hint: "Use Kadane's algorithm: keep a running sum, reset it to the current number whenever it drops below zero, and track the best sum seen so far.",
+    difficulty: "Medium",
+    topic: "Arrays",
+    company: "Amazon",
+  },
+  {
+    question:
+      "Given an integer array nums, return all the triplets [nums[i], nums[j], nums[k]] such that i < j < k and nums[i] + nums[j] + nums[k] == 0. The solution set must not contain duplicate triplets.",
+    hint: "Sort the array first, then fix one pointer i and use two pointers (left, right) for the remaining pair. Skip duplicates as you move the pointers.",
+    difficulty: "Medium",
+    topic: "Two Pointers",
+    company: "Meta",
+  },
+  {
+    question:
+      "Given an m x n 2D binary grid where '1' represents land and '0' represents water, return the number of islands. An island is surrounded by water and is formed by connecting adjacent land cells horizontally or vertically.",
+    hint: "Scan the grid; every time you find an unvisited '1', start a DFS or BFS to flood-fill all connected land cells (marking them visited) and increase your island count by one.",
+    difficulty: "Medium",
+    topic: "Graphs",
+    company: "Amazon",
+  },
+  {
+    question:
+      "You are climbing a staircase with n steps. You can climb either 1 or 2 steps at a time. In how many distinct ways can you climb to the top? Example: n = 3 → Output: 3 (1+1+1, 1+2, 2+1).",
+    hint: "The number of ways to reach step i is the sum of the ways to reach step i-1 and step i-2. Use two variables to build the sequence iteratively instead of a full array.",
+    difficulty: "Easy",
+    topic: "Dynamic Programming",
+    company: "Google",
+  },
+  {
+    question:
+      "Given an array of intervals where intervals[i] = [start, end], merge all overlapping intervals and return an array of the non-overlapping intervals that cover all the input intervals. Example: [[1,3],[2,6],[8,10],[15,18]] → [[1,6],[8,10],[15,18]].",
+    hint: "Sort the intervals by their start time first. Then walk through them: if the next interval starts before or at the current end, extend the current interval; otherwise start a new one.",
+    difficulty: "Medium",
+    topic: "Sorting",
+    company: "Google",
+  },
+  {
+    question:
+      "Given a sorted array of distinct integers nums and a target value, return the index of the target if it exists, otherwise return -1. Your algorithm must run in O(log n) time. Example: nums = [-1, 0, 3, 5, 9, 12], target = 9 → Output: 4.",
+    hint: "Use binary search: maintain low and high pointers, check the middle element, and halve the search range each step based on whether the middle value is smaller or larger than the target.",
+    difficulty: "Easy",
+    topic: "Binary Search",
+    company: "Microsoft",
+  },
+  {
+    question:
+      "Design a stack that supports push, pop, top, and retrieving the minimum element in constant time O(1). Implement the MinStack class.",
+    hint: "Maintain two stacks: one for regular values and one to track minimums. Push to the min stack only when the new value is less than or equal to the current minimum.",
+    difficulty: "Medium",
+    topic: "Stack",
+    company: "Amazon",
+  },
 ];
 
 const FALLBACK_NEWS = [
@@ -55,11 +111,26 @@ const FALLBACK_NEWS = [
 ];
 
 function pickFallbackQuestion(topic, company) {
-  const q = FALLBACK_QUESTIONS[Math.floor(Math.random() * FALLBACK_QUESTIONS.length)];
+  const wantedTopic = topic && topic !== "Any" ? topic : null;
+  const wantedCompany = company && company !== "Any" ? company : null;
+
+  // Match the requested focus when possible, and never relabel a question with
+  // a topic it isn't actually about.
+  let candidates = FALLBACK_QUESTIONS;
+  if (wantedTopic) {
+    const sameTopic = candidates.filter((q) => q.topic.toLowerCase() === wantedTopic.toLowerCase());
+    if (sameTopic.length > 0) candidates = sameTopic;
+  }
+  if (wantedCompany) {
+    const sameCompany = candidates.filter((q) => q.company.toLowerCase() === wantedCompany.toLowerCase());
+    if (sameCompany.length > 0) candidates = sameCompany;
+  }
+
+  const q = candidates[Math.floor(Math.random() * candidates.length)];
   return {
     ...q,
-    topic: topic && topic !== "Any" ? topic : q.topic,
-    company: company && company !== "Any" ? company : q.company,
+    topic: wantedTopic && q.topic.toLowerCase() === wantedTopic.toLowerCase() ? wantedTopic : q.topic,
+    company: wantedCompany && q.company.toLowerCase() === wantedCompany.toLowerCase() ? wantedCompany : q.company,
   };
 }
 

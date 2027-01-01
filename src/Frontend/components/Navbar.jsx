@@ -39,7 +39,7 @@ export default function Navbar({ user, streak = 0, demoMode = false, theme = "da
         <div className="container topbar-inner">
           <div className="topbar-left">
             <Brand to="/" />
-            <nav className="nav-links" aria-label="Main navigation">
+            <nav className="nav-links nav-dock" aria-label="Main navigation">
               {NAV_ITEMS.map((item) => (
                 <NavItem key={item.to} {...item} />
               ))}

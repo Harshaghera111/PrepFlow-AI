@@ -6,6 +6,8 @@ import AnswerPanel from "../components/AnswerPanel";
 import QuestionCard from "../components/QuestionCard";
 import HintCard from "../components/HintCard";
 import NewsCard from "../components/NewsCard";
+import FlowRail from "../components/FlowRail";
+import FocusDial from "../components/FocusDial";
 import Icon from "../components/Icon";
 import { fetchDashboardData, fetchMoreNews } from "../../Backend/services/api";
 import {
@@ -17,7 +19,7 @@ import {
   removeBookmark,
   getBookmarks,
 } from "../../Backend/services/db";
-import { getTodayKey, daysBetweenKeys } from "../../Backend/services/dateUtils";
+import { getTodayKey, daysBetweenKeys, getLocalDateKey, addDays } from "../../Backend/services/dateUtils";
 
 const TOPICS = ["Any", "Arrays", "Strings", "Trees", "Graphs", "Dynamic Programming", "Sorting", "Binary Search", "Hashing", "Two Pointers", "Stack"];
 const COMPANIES = ["Any", "Google", "Amazon", "Meta", "Microsoft", "Apple", "Netflix", "Uber"];
@@ -74,6 +76,32 @@ function nextDemoStreak(p) {
   return 1;
 }
 
+// Last 7 calendar days, with the days covered by the current streak filled.
+// When today isn't solved yet, the streak ends yesterday.
+function buildWeek(streak, solvedToday) {
+  const today = new Date();
+  const filledKeys = new Set();
+  for (let i = 0; i < streak; i++) {
+    const offset = solvedToday ? i : i + 1;
+    filledKeys.add(getLocalDateKey(addDays(today, -offset)));
+  }
+  const days = [];
+  const weekdayFmt = new Intl.DateTimeFormat("en-US", { weekday: "narrow" });
+  const titleFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays(today, -i);
+    const key = getLocalDateKey(d);
+    days.push({
+      key,
+      label: weekdayFmt.format(d),
+      title: titleFmt.format(d),
+      filled: filledKeys.has(key),
+      today: i === 0,
+    });
+  }
+  return days;
+}
+
 // ── Loading skeletons ─────────────────────────────────────────────────────────
 
 function SkeletonLine({ w = "100%", h = 14, style }) {
@@ -82,7 +110,7 @@ function SkeletonLine({ w = "100%", h = 14, style }) {
 
 function SkeletonQuestion() {
   return (
-    <div className="card question-card">
+    <div className="card question-card question-card-skeleton">
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div className="skeleton" style={{ width: 34, height: 34, borderRadius: 10 }} />
@@ -135,18 +163,6 @@ function SkeletonSide() {
   );
 }
 
-function SessionStep({ num, label, state }) {
-  const done = state === "done";
-  return (
-    <span className={`session-step${state ? ` ${state}` : ""}`}>
-      <span className="session-step-num">
-        {done ? <Icon name="check" size={11} strokeWidth={2.6} /> : num}
-      </span>
-      {label}
-    </span>
-  );
-}
-
 export default function DashboardPremium({ user, onStreakChange, onExitDemo }) {
   const [question, setQuestion] = useState("");
   const [hint, setHint] = useState("");
@@ -192,8 +208,6 @@ export default function DashboardPremium({ user, onStreakChange, onExitDemo }) {
     else clearInterval(timerRef.current);
     return () => clearInterval(timerRef.current);
   }, [timerOn]);
-
-  const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
   const loadData = useCallback(
     async (t = "Any", c = "Any", force = false) => {
@@ -350,6 +364,12 @@ export default function DashboardPremium({ user, onStreakChange, onExitDemo }) {
 
   const stepTwoState = attempted || solved ? "done" : "active";
   const stepThreeState = solved ? "done" : attempted ? "active" : "";
+  const flowSteps = [
+    { label: "Read the problem", state: error ? "" : loading ? "active" : "done" },
+    { label: "Write & check your answer", state: loading || error ? "" : stepTwoState },
+    { label: "Mark it solved", state: loading || error ? "" : stepThreeState },
+  ];
+  const week = buildWeek(streak, solved);
 
   return (
     <main className="page-shell">
@@ -393,18 +413,8 @@ export default function DashboardPremium({ user, onStreakChange, onExitDemo }) {
           </div>
         )}
 
-        {/* Today's plan stepper */}
-        <div className="session-strip" aria-label="Today's plan">
-          <span className="session-title">
-            <Icon name="target" size={15} />
-            Today&apos;s plan
-          </span>
-          <div className="session-steps">
-            <SessionStep num="1" label="Read the problem" state={loading ? "" : "done"} />
-            <SessionStep num="2" label="Write & check your answer" state={stepTwoState} />
-            <SessionStep num="3" label="Mark it solved" state={stepThreeState} />
-          </div>
-        </div>
+        {/* Today's flow */}
+        <FlowRail steps={flowSteps} />
 
         {/* Practice focus */}
         <section className="card filter-card" aria-label="Practice focus">
@@ -549,65 +559,15 @@ export default function DashboardPremium({ user, onStreakChange, onExitDemo }) {
               </div>
 
               <aside className="dashboard-side">
-                {/* Momentum card */}
-                <section className="card" aria-label="Your momentum">
-                  <div className="momentum-head">
-                    <div className="block-title">
-                      <span className="icon-tile orange" style={{ width: 32, height: 32, borderRadius: 9 }}>
-                        <Icon name="flame" size={16} />
-                      </span>
-                      Your momentum
-                    </div>
-                    <div className="momentum-timer">
-                      <span className="timer-label">{solved ? "Solved in" : timerOn ? "Focus" : "Paused"}</span>
-                      <span className={`timer-value${solved ? " done" : ""}`}>{fmt(elapsed)}</span>
-                      {!solved && (
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon-sm"
-                          onClick={() => setTimerOn((a) => !a)}
-                          aria-label={timerOn ? "Pause timer" : "Resume timer"}
-                          title={timerOn ? "Pause timer" : "Resume timer"}
-                        >
-                          <Icon name={timerOn ? "pause" : "play"} size={13} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="momentum-list">
-                    <div className={`momentum-row${streak > 0 ? " warm" : ""}`}>
-                      <span className="icon-tile orange" style={{ width: 34, height: 34, borderRadius: 9 }}>
-                        <Icon name="flame" size={16} />
-                      </span>
-                      <span className="momentum-label">Current streak</span>
-                      <span className="momentum-value">
-                        {streak} {streak === 1 ? "day" : "days"}
-                      </span>
-                    </div>
-                    <div className={`momentum-row${solved ? " good" : ""}`}>
-                      <span className={`icon-tile${solved ? " green" : ""}`} style={{ width: 34, height: 34, borderRadius: 9 }}>
-                        <Icon name={solved ? "checkCircle" : "target"} size={16} />
-                      </span>
-                      <span className="momentum-label">Today&apos;s problem</span>
-                      <span className="momentum-value">{solved ? "Solved" : "In progress"}</span>
-                    </div>
-                    <div className="momentum-row">
-                      <span className="icon-tile yellow" style={{ width: 34, height: 34, borderRadius: 9 }}>
-                        <Icon name="lightbulb" size={16} />
-                      </span>
-                      <span className="momentum-label">Hints used today</span>
-                      <span className="momentum-value">{hintsUsed}</span>
-                    </div>
-                  </div>
-
-                  <p className="momentum-foot">
-                    <Icon name="info" size={15} />
-                    {solved
-                      ? "Nice work today. Come back tomorrow to keep your streak alive."
-                      : "Mark the problem solved after you check your answer to keep your streak."}
-                  </p>
-                </section>
+                <FocusDial
+                  elapsed={elapsed}
+                  timerOn={timerOn}
+                  solved={solved}
+                  streak={streak}
+                  hintsUsed={hintsUsed}
+                  week={week}
+                  onToggleTimer={() => setTimerOn((a) => !a)}
+                />
 
                 <NewsCard
                   articles={articles}

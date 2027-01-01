@@ -19,9 +19,20 @@ function QuestionCard({
   onNewQuestion,
 }) {
   const hasTopic = topic && topic !== "Any" && topic !== "General";
+  const estMinutes = difficulty === "Easy" ? 10 : difficulty === "Hard" ? 25 : 15;
 
   return (
     <section className="card question-card fade-in" aria-label="Today's problem">
+      <div className="question-tab-row">
+        <span className="question-tab">
+          <Icon name="flag" size={12} />
+          Daily challenge
+        </span>
+        <span className="question-tab-meta">
+          ~{estMinutes} min · {hasTopic ? topic : "mixed practice"}
+        </span>
+      </div>
+
       <div className="question-head">
         <div className="question-head-left">
           <div className="question-title-row">

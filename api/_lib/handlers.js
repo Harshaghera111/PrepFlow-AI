@@ -6,6 +6,7 @@
 //   GEMINI_API_KEY, GROQ_API_KEY, NEWS_API_KEY, N8N_WEBHOOK_URL
 //   PISTON_URL (self-hosted/whitelisted Piston, optional)
 //   JUDGE0_URL / JUDGE0_API_KEY (Judge0 CE, optional — defaults to ce.judge0.com)
+//   PAIZA_API_KEY (optional — defaults to Paiza's free public runner, "guest")
 
 // ── Local fallback question bank (last resort when every AI source fails) ─────
 
@@ -66,6 +67,46 @@ const FALLBACK_QUESTIONS = [
     topic: "Stack",
     company: "Google",
   },
+  {
+    question:
+      "Given an integer array nums, find the contiguous subarray with the largest sum and return that sum. Example: nums = [-2, 1, -3, 4, -1, 2, 1, -5, 4] → Output: 6 (the subarray [4, -1, 2, 1]).",
+    hint: "Use Kadane's algorithm: keep a running sum, reset it to the current number whenever it drops below zero, and track the best sum seen so far.",
+    difficulty: "Medium",
+    topic: "Arrays",
+    company: "Amazon",
+  },
+  {
+    question:
+      "Given an m x n 2D binary grid where '1' represents land and '0' represents water, return the number of islands. An island is surrounded by water and is formed by connecting adjacent land cells horizontally or vertically.",
+    hint: "Scan the grid; every time you find an unvisited '1', start a DFS or BFS to flood-fill all connected land cells (marking them visited) and increase your island count by one.",
+    difficulty: "Medium",
+    topic: "Graphs",
+    company: "Amazon",
+  },
+  {
+    question:
+      "You are climbing a staircase with n steps. You can climb either 1 or 2 steps at a time. In how many distinct ways can you climb to the top? Example: n = 3 → Output: 3 (1+1+1, 1+2, 2+1).",
+    hint: "The number of ways to reach step i is the sum of the ways to reach step i-1 and step i-2. Use two variables to build the sequence iteratively instead of a full array.",
+    difficulty: "Easy",
+    topic: "Dynamic Programming",
+    company: "Google",
+  },
+  {
+    question:
+      "Given an array of intervals where intervals[i] = [start, end], merge all overlapping intervals and return an array of the non-overlapping intervals that cover all the input intervals. Example: [[1,3],[2,6],[8,10],[15,18]] → [[1,6],[8,10],[15,18]].",
+    hint: "Sort the intervals by their start time first. Then walk through them: if the next interval starts before or at the current end, extend the current interval; otherwise start a new one.",
+    difficulty: "Medium",
+    topic: "Sorting",
+    company: "Google",
+  },
+  {
+    question:
+      "Given a sorted array of distinct integers nums and a target value, return the index of the target if it exists, otherwise return -1. Your algorithm must run in O(log n) time. Example: nums = [-1, 0, 3, 5, 9, 12], target = 9 → Output: 4.",
+    hint: "Use binary search: maintain low and high pointers, check the middle element, and halve the search range each step based on whether the middle value is smaller or larger than the target.",
+    difficulty: "Easy",
+    topic: "Binary Search",
+    company: "Microsoft",
+  },
 ];
 
 const FALLBACK_NEWS = [
@@ -81,11 +122,26 @@ function json(status, body) {
 }
 
 function pickFallbackQuestion(topic, company) {
-  const q = FALLBACK_QUESTIONS[Math.floor(Math.random() * FALLBACK_QUESTIONS.length)];
+  const wantedTopic = topic && topic !== "Any" ? topic : null;
+  const wantedCompany = company && company !== "Any" ? company : null;
+
+  // Prefer a question that actually matches the requested focus so we never
+  // mislabel (for example) a Two Sum problem as a Graphs question.
+  let candidates = FALLBACK_QUESTIONS;
+  if (wantedTopic) {
+    const sameTopic = candidates.filter((q) => q.topic.toLowerCase() === wantedTopic.toLowerCase());
+    if (sameTopic.length > 0) candidates = sameTopic;
+  }
+  if (wantedCompany) {
+    const sameCompany = candidates.filter((q) => q.company.toLowerCase() === wantedCompany.toLowerCase());
+    if (sameCompany.length > 0) candidates = sameCompany;
+  }
+
+  const q = candidates[Math.floor(Math.random() * candidates.length)];
   return {
     ...q,
-    topic: topic && topic !== "Any" ? topic : q.topic,
-    company: company && company !== "Any" ? company : q.company,
+    topic: wantedTopic && q.topic.toLowerCase() === wantedTopic.toLowerCase() ? wantedTopic : q.topic,
+    company: wantedCompany && q.company.toLowerCase() === wantedCompany.toLowerCase() ? wantedCompany : q.company,
   };
 }
 
@@ -328,7 +384,7 @@ async function runWithPiston({ language, code, stdin, env }) {
 
   try {
     // Resolve the installed runtime version (self-hosted instances may differ).
-    const runtimesRes = await fetch(`${base}/runtimes`);
+    const runtimesRes = await fetch(`${base}/runtimes`, { signal: AbortSignal.timeout(8000) });
     if (!runtimesRes.ok) return null;
     const runtimes = await runtimesRes.json();
     const aliases = RUN_LANGUAGES[language].piston;
@@ -353,6 +409,7 @@ async function runWithPiston({ language, code, stdin, env }) {
         run_timeout: 8000,
         compile_timeout: 12000,
       }),
+      signal: AbortSignal.timeout(25000),
     });
     if (!response.ok) return null;
     const data = await response.json();
@@ -386,6 +443,7 @@ async function runWithJudge0({ language, code, stdin, env }) {
         language_id: RUN_LANGUAGES[language].judge0,
         stdin: stdin || "",
       }),
+      signal: AbortSignal.timeout(20000),
     });
     if (!response.ok) return null;
     const data = await response.json();
@@ -402,6 +460,89 @@ async function runWithJudge0({ language, code, stdin, env }) {
       exitCode: accepted ? 0 : 1,
       time: Number(data.time) || 0,
       source: "judge0",
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Paiza.io's free public runner needs no API key and supports all five
+// languages PrepFlow offers. Requests are asynchronous: create a job, then poll
+// until it reports "completed".
+const PAIZA_LANGUAGES = {
+  javascript: "javascript",
+  typescript: "typescript",
+  python: "python3",
+  java: "java",
+  cpp: "cpp",
+};
+
+async function runWithPaiza({ language, code, stdin, env }) {
+  const lang = PAIZA_LANGUAGES[language];
+  if (!lang) return null;
+
+  const base = String(env.PAIZA_URL || "https://api.paiza.io").replace(/\/+$/, "");
+  const apiKey = env.PAIZA_API_KEY || "guest";
+
+  try {
+    const createRes = await fetch(`${base}/runners/create`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        source_code: code,
+        language: lang,
+        input: stdin || "",
+        api_key: apiKey,
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!createRes.ok) return null;
+    const created = await createRes.json().catch(() => null);
+    if (!created?.id) return null;
+
+    let details = null;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 350 : 500));
+      const detailsRes = await fetch(
+        `${base}/runners/get_details?id=${encodeURIComponent(created.id)}&api_key=${encodeURIComponent(apiKey)}`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      if (!detailsRes.ok) continue;
+      details = await detailsRes.json().catch(() => null);
+      if (details?.status === "completed") break;
+    }
+
+    if (!details || details.status !== "completed") {
+      return {
+        stdout: "",
+        stderr: "Execution timed out. Check for infinite loops or very large inputs.",
+        exitCode: 1,
+        time: 0,
+        source: "paiza",
+      };
+    }
+
+    const buildFailed =
+      details.build_exit_code !== null &&
+      details.build_exit_code !== undefined &&
+      String(details.build_exit_code) !== "0";
+    const exitRaw = details.exit_code;
+    const exitNum = Number(exitRaw);
+    const succeeded = details.result === "success" && (Number.isNaN(exitNum) || exitNum === 0);
+    const timedOut = String(details.result || "").includes("timeout") || String(details.status || "").includes("timeout");
+
+    let stderr = "";
+    if (buildFailed) stderr = details.build_stderr || "Compilation failed.";
+    else if (details.stderr) stderr = details.stderr;
+    else if (timedOut) stderr = "Execution timed out. Check for infinite loops or very large inputs.";
+    else if (!succeeded) stderr = details.result || "Runtime error.";
+
+    return {
+      stdout: buildFailed ? "" : details.stdout || "",
+      stderr,
+      exitCode: buildFailed ? Number(details.build_exit_code) || 1 : succeeded ? 0 : exitNum || 1,
+      time: Number(details.time) || 0,
+      source: "paiza",
     };
   } catch {
     return null;
@@ -439,8 +580,11 @@ export async function handleRun({ method, body, env = {} } = {}) {
     });
   }
 
+  // Order: an explicitly configured Piston → Paiza (free, works out of the box)
+  // → Judge0 (defaults to the best-effort public CE instance).
   const result =
     (await runWithPiston({ language, code, stdin, env })) ||
+    (await runWithPaiza({ language, code, stdin, env })) ||
     (await runWithJudge0({ language, code, stdin, env }));
 
   if (result) return json(200, result);
@@ -453,6 +597,44 @@ export async function handleRun({ method, body, env = {} } = {}) {
     time: 0,
     unavailable: true,
   });
+}
+
+// Gemini fallback for answer evaluation. Keeps checking usable when Groq is
+// rate-limited, its key is invalid, or only a Gemini key is configured.
+async function evaluateWithGemini({ key, systemPrompt, userPrompt, env }) {
+  const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+          generationConfig: { temperature: 0.3, maxOutputTokens: 400, responseMimeType: "application/json" },
+        }),
+        signal: AbortSignal.timeout(25000),
+      }
+    );
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "");
+      console.error("Gemini evaluate error:", response.status, errorText.slice(0, 300));
+      return null;
+    }
+
+    const result = await response.json();
+    const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const parsed = extractJson(rawText);
+    if (!parsed || typeof parsed.feedback !== "string") return null;
+
+    return {
+      correct: typeof parsed.correct === "boolean" ? parsed.correct : null,
+      feedback: parsed.feedback || "No feedback available.",
+      suggestion: parsed.suggestion || "",
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function handleCheckAnswer({ method, body, env = {} } = {}) {
@@ -477,11 +659,12 @@ export async function handleCheckAnswer({ method, body, env = {} } = {}) {
     });
   }
 
-  const key = env.GROQ_API_KEY || env.VITE_GROQ_API_KEY;
-  if (!key) {
+  const groqKey = env.GROQ_API_KEY || env.VITE_GROQ_API_KEY;
+  const geminiKey = env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY;
+  if (!groqKey && !geminiKey) {
     return json(200, {
       correct: null,
-      feedback: "Answer checking is not configured yet. Add GROQ_API_KEY to the server environment.",
+      feedback: "Answer checking is not configured yet. Add GROQ_API_KEY or GEMINI_API_KEY to the server environment.",
       suggestion: "",
     });
   }
@@ -499,54 +682,63 @@ Evaluate this answer. Respond ONLY with this JSON:
 
   // Groq retired llama-3.1-8b-instant; gpt-oss-20b is the current fast model.
   // Override with GROQ_MODEL if needed.
-  const model = env.GROQ_MODEL || "openai/gpt-oss-20b";
+  const groqModel = env.GROQ_MODEL || "openai/gpt-oss-20b";
+  let groqRateLimited = false;
 
-  try {
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        temperature: 0.3,
-        max_tokens: 400,
-        response_format: { type: "json_object" },
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
-      console.error("Groq API error:", response.status, errorText.slice(0, 300));
-      return json(200, {
-        correct: null,
-        feedback:
-          response.status === 429
-            ? "Rate limit hit. Please wait a moment and try again."
-            : "Evaluation service unavailable. Please try again.",
-        suggestion: "",
+  // 1) Groq (primary)
+  if (groqKey) {
+    try {
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${groqKey}`,
+        },
+        body: JSON.stringify({
+          model: groqModel,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+          temperature: 0.3,
+          max_tokens: 400,
+          response_format: { type: "json_object" },
+        }),
+        signal: AbortSignal.timeout(25000),
       });
+
+      if (response.ok) {
+        const result = await response.json();
+        const rawText = result?.choices?.[0]?.message?.content ?? "{}";
+        const parsed = extractJson(rawText) || {};
+        if (typeof parsed.feedback === "string") {
+          return json(200, {
+            correct: typeof parsed.correct === "boolean" ? parsed.correct : null,
+            feedback: parsed.feedback || "No feedback available.",
+            suggestion: parsed.suggestion || "",
+          });
+        }
+      } else {
+        const errorText = await response.text().catch(() => "");
+        if (response.status === 429) groqRateLimited = true;
+        console.error("Groq API error:", response.status, errorText.slice(0, 300));
+      }
+    } catch (err) {
+      console.error("Groq request failed:", err?.message || err);
     }
-
-    const result = await response.json();
-    const rawText = result?.choices?.[0]?.message?.content ?? "{}";
-    const parsed = extractJson(rawText) || {};
-
-    return json(200, {
-      correct: typeof parsed.correct === "boolean" ? parsed.correct : null,
-      feedback: parsed.feedback || "No feedback available.",
-      suggestion: parsed.suggestion || "",
-    });
-  } catch {
-    return json(200, {
-      correct: null,
-      feedback: "Evaluation failed — please check your connection and try again.",
-      suggestion: "",
-    });
   }
+
+  // 2) Gemini fallback
+  if (geminiKey) {
+    const fallback = await evaluateWithGemini({ key: geminiKey, systemPrompt, userPrompt, env });
+    if (fallback) return json(200, fallback);
+  }
+
+  return json(200, {
+    correct: null,
+    feedback: groqRateLimited
+      ? "Rate limit hit. Please wait a moment and try again."
+      : "Evaluation service unavailable. Please try again shortly.",
+    suggestion: "",
+  });
 }

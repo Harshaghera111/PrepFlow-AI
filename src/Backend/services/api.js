@@ -110,21 +110,104 @@ const FALLBACK_NEWS = [
   { title: "Tech headlines are temporarily unavailable. Tap refresh to try again.", source: "PrepFlow AI", url: "", time: "" },
 ];
 
-function pickFallbackQuestion(topic, company) {
+// ── "Give me a different one" history ────────────────────────────────────────
+
+const RECENT_QUESTIONS_KEY = "prepflow_recent_questions";
+const SEEN_NEWS_KEY = "prepflow_seen_news";
+
+function readStoredList(key, max) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(raw)
+      ? raw.filter((item) => typeof item === "string" && item.trim()).slice(0, max)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredList(key, list) {
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    // storage unavailable (private mode) — ignore
+  }
+}
+
+function normalizeForCompare(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function tokenSet(text) {
+  return new Set(normalizeForCompare(text).split(" ").filter((word) => word.length > 2));
+}
+
+function isSimilarText(a, b) {
+  const na = normalizeForCompare(a);
+  const nb = normalizeForCompare(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length >= 40 && nb.length >= 40 && (na.includes(nb) || nb.includes(na))) return true;
+  const ta = tokenSet(a);
+  const tb = tokenSet(b);
+  if (ta.size === 0 || tb.size === 0) return false;
+  let shared = 0;
+  for (const token of ta) if (tb.has(token)) shared++;
+  const union = ta.size + tb.size - shared;
+  return union > 0 && shared / union >= 0.7;
+}
+
+function isAvoidedText(text, avoid = []) {
+  return avoid.some((item) => isSimilarText(text, item));
+}
+
+// Keep a short history so the server can avoid repeating what the user saw.
+function rememberQuestion(question) {
+  const trimmed = String(question || "").trim();
+  if (!trimmed) return;
+  const recent = readStoredList(RECENT_QUESTIONS_KEY, 6);
+  const next = [trimmed.slice(0, 220), ...recent.filter((item) => !isSimilarText(item, trimmed))].slice(0, 6);
+  writeStoredList(RECENT_QUESTIONS_KEY, next);
+}
+
+function rememberNews(articles) {
+  const titles = (articles || [])
+    .map((a) => String(a?.title || "").trim())
+    .filter((title) => title.length > 8 && title !== FALLBACK_NEWS[0].title);
+  if (titles.length === 0) return;
+  const seen = readStoredList(SEEN_NEWS_KEY, 20);
+  const merged = [...titles];
+  for (const old of seen) {
+    if (!merged.some((t) => isSimilarText(t, old))) merged.push(old);
+  }
+  writeStoredList(SEEN_NEWS_KEY, merged.slice(0, 20));
+}
+
+function pickFallbackQuestion(topic, company, avoid = []) {
   const wantedTopic = topic && topic !== "Any" ? topic : null;
   const wantedCompany = company && company !== "Any" ? company : null;
 
-  // Match the requested focus when possible, and never relabel a question with
-  // a topic it isn't actually about.
-  let candidates = FALLBACK_QUESTIONS;
-  if (wantedTopic) {
-    const sameTopic = candidates.filter((q) => q.topic.toLowerCase() === wantedTopic.toLowerCase());
-    if (sameTopic.length > 0) candidates = sameTopic;
-  }
-  if (wantedCompany) {
-    const sameCompany = candidates.filter((q) => q.company.toLowerCase() === wantedCompany.toLowerCase());
-    if (sameCompany.length > 0) candidates = sameCompany;
-  }
+  // Match the requested focus when possible, prefer unseen questions, and
+  // never relabel a question with a topic it isn't actually about.
+  const fresh = FALLBACK_QUESTIONS.filter((q) => !isAvoidedText(q.question, avoid));
+  const filterByFocus = (pool) => {
+    let list = pool;
+    if (wantedTopic) {
+      const sameTopic = list.filter((q) => q.topic.toLowerCase() === wantedTopic.toLowerCase());
+      if (sameTopic.length > 0) list = sameTopic;
+    }
+    if (wantedCompany) {
+      const sameCompany = list.filter((q) => q.company.toLowerCase() === wantedCompany.toLowerCase());
+      if (sameCompany.length > 0) list = sameCompany;
+    }
+    return list;
+  };
+
+  let candidates = filterByFocus(fresh);
+  if (candidates.length === 0) candidates = filterByFocus(FALLBACK_QUESTIONS);
 
   const q = candidates[Math.floor(Math.random() * candidates.length)];
   return {
@@ -159,6 +242,7 @@ function normalizeArticles(articles) {
 /**
  * Fetches today's question + hint + news for the given filters.
  * Non-filtered ("Any"/"Any") results are cached per local day in localStorage.
+ * Recent questions/headlines are remembered so refreshes return unseen content.
  */
 export async function fetchDashboardData(topic = "Any", company = "Any", force = false) {
   const today = getTodayKey();
@@ -170,11 +254,14 @@ export async function fetchDashboardData(topic = "Any", company = "Any", force =
       if (stored) {
         const parsedData = JSON.parse(stored);
         if (parsedData.date === today && parsedData.question && parsedData.hint) {
+          const articles = normalizeArticles(parsedData.articles);
+          rememberQuestion(parsedData.question);
+          rememberNews(articles);
           return {
             question: parsedData.question,
             hint: parsedData.hint,
             news: parsedData.news || "",
-            articles: normalizeArticles(parsedData.articles),
+            articles,
             difficulty: parsedData.difficulty || "Medium",
             topic: parsedData.topic || "General",
             company: parsedData.company || "General",
@@ -187,15 +274,33 @@ export async function fetchDashboardData(topic = "Any", company = "Any", force =
     }
   }
 
-  const params = new URLSearchParams({ topic, company });
-  if (force) params.set("force", "1");
+  const avoidQuestions = readStoredList(RECENT_QUESTIONS_KEY, 6);
+  const avoidNews = readStoredList(SEEN_NEWS_KEY, 20);
 
-  let result;
-  try {
+  const requestOnce = async () => {
+    const params = new URLSearchParams({ topic, company });
+    if (force) params.set("force", "1");
+    params.set("nonce", `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+    if (avoidQuestions.length > 0) params.set("avoid", avoidQuestions.join("||"));
+    if (avoidNews.length > 0) params.set("avoidNews", avoidNews.join("||"));
+
     const response = await fetch(`/api/daily?${params.toString()}`, { cache: "no-store" });
     if (!response.ok) throw new Error(`Daily API HTTP ${response.status}`);
     const data = await parseJsonSafe(response);
     if (!data?.question || !data?.hint) throw new Error("Invalid daily API response");
+    return data;
+  };
+
+  let result;
+  try {
+    // Ask for a previously unseen question; retry if the server sends back
+    // something that matches what the user has already seen.
+    const maxAttempts = force && avoidQuestions.length > 0 ? 2 : 1;
+    let data = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      data = await requestOnce();
+      if (!isAvoidedText(data.question, avoidQuestions)) break;
+    }
 
     result = {
       question: String(data.question),
@@ -207,9 +312,12 @@ export async function fetchDashboardData(topic = "Any", company = "Any", force =
       news: data.news || "",
       source: data.source || "api",
     };
+
+    rememberQuestion(result.question);
+    if (result.source !== "local-fallback") rememberNews(result.articles);
   } catch (err) {
     console.warn("Daily API unavailable — using local fallback question:", err.message);
-    const fallback = pickFallbackQuestion(topic, company);
+    const fallback = pickFallbackQuestion(topic, company, avoidQuestions);
     result = {
       ...fallback,
       articles: FALLBACK_NEWS,
@@ -218,7 +326,7 @@ export async function fetchDashboardData(topic = "Any", company = "Any", force =
     };
   }
 
-  if (!isFiltered) {
+  if (!isFiltered && result.source !== "local-fallback") {
     try {
       localStorage.setItem(
         DAILY_CACHE_KEY,
@@ -235,15 +343,38 @@ export async function fetchDashboardData(topic = "Any", company = "Any", force =
 // ── Public: Refresh news ──────────────────────────────────────────────────────
 
 export async function fetchMoreNews() {
+  const avoid = readStoredList(SEEN_NEWS_KEY, 20);
+  const isFallbackList = (articles) =>
+    Array.isArray(articles) &&
+    articles.length === 1 &&
+    articles[0].title === FALLBACK_NEWS[0].title;
+
+  let best = null;
   try {
-    const response = await fetch(`/api/news?t=${Date.now()}`, { cache: "no-store" });
-    if (!response.ok) throw new Error(`News API HTTP ${response.status}`);
-    const data = await parseJsonSafe(response);
-    return normalizeArticles(data?.articles);
+    const maxAttempts = avoid.length > 0 ? 2 : 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const params = new URLSearchParams({
+        t: Date.now().toString(),
+        nonce: Math.random().toString(36).slice(2, 8),
+      });
+      if (avoid.length > 0) params.set("avoid", avoid.join("||"));
+
+      const response = await fetch(`/api/news?${params.toString()}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`News API HTTP ${response.status}`);
+      const data = await parseJsonSafe(response);
+      const articles = normalizeArticles(data?.articles);
+      best = articles;
+      // Accept as soon as the payload contains at least one unseen headline
+      // (or when the server had to fall back to a placeholder list).
+      if (isFallbackList(articles) || articles.some((a) => !isAvoidedText(a.title, avoid))) break;
+    }
   } catch (err) {
     console.warn("News API unavailable:", err.message);
     return FALLBACK_NEWS;
   }
+
+  if (best && !isFallbackList(best)) rememberNews(best);
+  return best || FALLBACK_NEWS;
 }
 
 // ── Public: Answer checker ────────────────────────────────────────────────────

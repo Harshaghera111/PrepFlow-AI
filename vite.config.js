@@ -31,6 +31,7 @@ function localApiPlugin(serverEnv) {
     const send = (result) => {
       res.statusCode = result.status
       res.setHeader('Content-Type', 'application/json')
+      res.setHeader('Cache-Control', 'no-store, max-age=0')
       res.end(JSON.stringify(result.body))
     }
 
@@ -50,7 +51,7 @@ function localApiPlugin(serverEnv) {
           res.setHeader('Content-Type', 'application/json')
           return res.end(JSON.stringify({ error: 'Method not allowed' }))
         }
-        return send(await handleNews({ env: serverEnv }))
+        return send(await handleNews({ query: Object.fromEntries(url.searchParams), env: serverEnv }))
       }
 
       if (url.pathname === '/api/check-answer') {

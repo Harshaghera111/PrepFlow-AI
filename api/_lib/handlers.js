@@ -121,20 +121,101 @@ function json(status, body) {
   return { status, body };
 }
 
-function pickFallbackQuestion(topic, company) {
+// ── "Give me a different one" helpers ────────────────────────────────────────
+
+// Parses the `avoid` / `avoidNews` query param. Clients send recent items
+// joined by "||" (capped so the URL stays short).
+function parseAvoidList(value, maxItems = 8, maxLength = 260) {
+  if (!value) return [];
+  const parts = Array.isArray(value) ? value : [value];
+  const items = [];
+  for (const part of parts) {
+    for (const raw of String(part).split(/\|\||\n/)) {
+      const trimmed = raw.trim();
+      if (trimmed.length < 8) continue;
+      if (items.some((existing) => existing.toLowerCase() === trimmed.toLowerCase())) continue;
+      items.push(trimmed.slice(0, maxLength));
+      if (items.length >= maxItems) return items;
+    }
+  }
+  return items;
+}
+
+function normalizeForCompare(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function tokenSet(text) {
+  return new Set(normalizeForCompare(text).split(" ").filter((word) => word.length > 2));
+}
+
+// Coarse similarity check: exact match, containment for longer texts, or high
+// token overlap (catches AI rewordings of the same question).
+function isSimilarText(a, b) {
+  const na = normalizeForCompare(a);
+  const nb = normalizeForCompare(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length >= 40 && nb.length >= 40 && (na.includes(nb) || nb.includes(na))) return true;
+  const ta = tokenSet(a);
+  const tb = tokenSet(b);
+  if (ta.size === 0 || tb.size === 0) return false;
+  let shared = 0;
+  for (const token of ta) if (tb.has(token)) shared++;
+  const union = ta.size + tb.size - shared;
+  return union > 0 && shared / union >= 0.7;
+}
+
+function isAvoidedText(text, avoid = []) {
+  return avoid.some((item) => isSimilarText(text, item));
+}
+
+function shuffleCopy(list) {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+// Puts unseen items first (shuffled) so a refresh visibly changes the content,
+// then fills remaining slots with the other items.
+function rotateItems(items, avoid = [], limit = items.length) {
+  const fresh = shuffleCopy(
+    items.filter((item) => !isAvoidedText(typeof item === "string" ? item : item.title, avoid))
+  );
+  const freshSet = new Set(fresh);
+  const rest = shuffleCopy(items.filter((item) => !freshSet.has(item)));
+  return [...fresh, ...rest].slice(0, limit);
+}
+
+function filterQuestionsByFocus(pool, wantedTopic, wantedCompany) {
+  let list = pool;
+  if (wantedTopic) {
+    const sameTopic = list.filter((q) => q.topic.toLowerCase() === wantedTopic.toLowerCase());
+    if (sameTopic.length > 0) list = sameTopic;
+  }
+  if (wantedCompany) {
+    const sameCompany = list.filter((q) => q.company.toLowerCase() === wantedCompany.toLowerCase());
+    if (sameCompany.length > 0) list = sameCompany;
+  }
+  return list;
+}
+
+function pickFallbackQuestion(topic, company, avoid = []) {
   const wantedTopic = topic && topic !== "Any" ? topic : null;
   const wantedCompany = company && company !== "Any" ? company : null;
 
-  // Prefer a question that actually matches the requested focus so we never
-  // mislabel (for example) a Two Sum problem as a Graphs question.
-  let candidates = FALLBACK_QUESTIONS;
-  if (wantedTopic) {
-    const sameTopic = candidates.filter((q) => q.topic.toLowerCase() === wantedTopic.toLowerCase());
-    if (sameTopic.length > 0) candidates = sameTopic;
-  }
-  if (wantedCompany) {
-    const sameCompany = candidates.filter((q) => q.company.toLowerCase() === wantedCompany.toLowerCase());
-    if (sameCompany.length > 0) candidates = sameCompany;
+  // Prefer a question the user hasn't just seen, and never mislabel a question
+  // with a topic/company it isn't actually about.
+  const fresh = FALLBACK_QUESTIONS.filter((q) => !isAvoidedText(q.question, avoid));
+  let candidates = filterQuestionsByFocus(fresh, wantedTopic, wantedCompany);
+  if (candidates.length === 0) {
+    candidates = filterQuestionsByFocus(FALLBACK_QUESTIONS, wantedTopic, wantedCompany);
   }
 
   const q = candidates[Math.floor(Math.random() * candidates.length)];
@@ -208,14 +289,22 @@ function extractJson(text) {
   }
 }
 
-async function fetchQuestionFromGemini(topic, company, env) {
+async function fetchQuestionFromGemini(topic, company, env, avoid = []) {
   const key = env.GEMINI_API_KEY || env.VITE_GEMINI_API_KEY;
   if (!key) return null;
 
   const topicClause = topic && topic !== "Any" ? ` about ${topic}` : "";
   const companyClause = company && company !== "Any" ? ` commonly asked at ${company}` : "";
+  const avoidClause =
+    avoid.length > 0
+      ? `\n\nThe user has ALREADY seen the following questions. Do NOT repeat them, reword them, or ask a close variation — pick a genuinely different problem:\n${avoid
+          .map((q, i) => `${i + 1}. ${q}`)
+          .join("\n")}\n`
+      : "";
 
-  const prompt = `You are a coding interview assistant. Generate ONE coding interview question${topicClause}${companyClause} suitable for a software engineering interview (algorithm or data structures). Also provide a helpful hint that guides without giving away the solution.
+  const buildPrompt = (retryNote = "") =>
+    `You are a coding interview assistant. Generate ONE fresh coding interview question${topicClause}${companyClause} suitable for a software engineering interview (algorithm or data structures). Vary the problem pattern and avoid overused textbook questions when a good alternative fits the topic. Also provide a helpful hint that guides without giving away the solution.${avoidClause}
+${retryNote ? `${retryNote}\n` : ""}Random seed for variety: ${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.
 
 Respond ONLY with valid JSON (no markdown, no extra text):
 {
@@ -232,15 +321,22 @@ Respond ONLY with valid JSON (no markdown, no extra text):
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-  // One retry absorbs transient Gemini 503/overload responses.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // Extra attempt when we must avoid repeating an earlier question; the retry
+  // also absorbs transient Gemini 503/overload responses.
+  const maxAttempts = avoid.length > 0 ? 3 : 2;
+  let rejectedQuestion = "";
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
+      const retryNote = rejectedQuestion
+        ? `Your previous suggestion (${rejectedQuestion.slice(0, 140)}) was too close to a question the user already saw. Return a COMPLETELY DIFFERENT problem.`
+        : "";
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.85, maxOutputTokens: 600 },
+          contents: [{ parts: [{ text: buildPrompt(retryNote) }] }],
+          generationConfig: { temperature: 0.95, maxOutputTokens: 700 },
         }),
       });
       if (!response.ok) continue;
@@ -250,8 +346,14 @@ Respond ONLY with valid JSON (no markdown, no extra text):
       const parsed = extractJson(rawText);
       if (!parsed?.question || !parsed?.hint) continue;
 
+      const questionText = String(parsed.question).trim();
+      if (isAvoidedText(questionText, avoid)) {
+        rejectedQuestion = questionText;
+        continue;
+      }
+
       return {
-        question: String(parsed.question).trim(),
+        question: questionText,
         hint: String(parsed.hint).trim(),
         difficulty: ["Easy", "Medium", "Hard"].includes(parsed.difficulty) ? parsed.difficulty : "Medium",
         topic: parsed.topic || (topic !== "Any" ? topic : "General"),
@@ -279,17 +381,20 @@ function parseNewsAPIArticles(articles) {
     }));
 }
 
-async function fetchNewsArticles(env) {
+async function fetchNewsArticles(env, { exclude = [], limit = 5 } = {}) {
   const key = env.NEWS_API_KEY || env.VITE_NEWS_API_KEY;
   if (!key) return null;
 
   try {
-    const url = `https://newsapi.org/v2/top-headlines?category=technology&pageSize=5&language=en&apiKey=${encodeURIComponent(key)}`;
-    const res = await fetch(url);
+    // Pull a larger pool than we display so a refresh can rotate to unseen
+    // headlines instead of showing the same top 5 every time.
+    const url = `https://newsapi.org/v2/top-headlines?category=technology&pageSize=40&language=en&apiKey=${encodeURIComponent(key)}`;
+    const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) return null;
     const data = await res.json();
     const parsed = parseNewsAPIArticles(data?.articles || []);
-    return parsed.length > 0 ? parsed : null;
+    if (parsed.length === 0) return null;
+    return rotateItems(parsed, exclude, limit);
   } catch {
     return null;
   }
@@ -301,6 +406,8 @@ export async function handleDaily({ query = {}, env = {} } = {}) {
   const topic = String(query.topic || "Any");
   const company = String(query.company || "Any");
   const isFiltered = topic !== "Any" || company !== "Any";
+  const avoidQuestions = parseAvoidList(query.avoid, 8, 260);
+  const avoidNews = parseAvoidList(query.avoidNews, 20, 160);
 
   let question;
   let hint;
@@ -320,20 +427,20 @@ export async function handleDaily({ query = {}, env = {} } = {}) {
     difficulty = "Medium";
     returnedTopic = topic !== "Any" ? topic : "General";
     returnedCompany = company !== "Any" ? company : "General";
-    articles = parseN8NNews(n8nResult.news);
+    articles = rotateItems(parseN8NNews(n8nResult.news), avoidNews);
     source = "n8n";
   } else {
     const [questionData, newsArticles] = await Promise.all([
-      fetchQuestionFromGemini(topic, company, env),
-      fetchNewsArticles(env),
+      fetchQuestionFromGemini(topic, company, env, avoidQuestions),
+      fetchNewsArticles(env, { exclude: avoidNews }),
     ]);
-    const q = questionData || pickFallbackQuestion(topic, company);
+    const q = questionData || pickFallbackQuestion(topic, company, avoidQuestions);
     question = q.question;
     hint = q.hint;
     difficulty = q.difficulty || "Medium";
     returnedTopic = q.topic || (topic !== "Any" ? topic : "General");
     returnedCompany = q.company || (company !== "Any" ? company : "General");
-    articles = newsArticles || FALLBACK_NEWS;
+    articles = newsArticles || rotateItems(FALLBACK_NEWS, avoidNews);
     source = questionData ? "gemini" : "fallback";
   }
 
@@ -349,16 +456,18 @@ export async function handleDaily({ query = {}, env = {} } = {}) {
   });
 }
 
-export async function handleNews({ env = {} } = {}) {
+export async function handleNews({ query = {}, env = {} } = {}) {
+  const avoidNews = parseAvoidList(query.avoid, 20, 160);
+
   const n8nData = await fetchFromN8N(env);
   if (n8nData?.news) {
-    return json(200, { articles: parseN8NNews(n8nData.news), source: "n8n" });
+    return json(200, { articles: rotateItems(parseN8NNews(n8nData.news), avoidNews), source: "n8n" });
   }
 
-  const articles = await fetchNewsArticles(env);
+  const articles = await fetchNewsArticles(env, { exclude: avoidNews });
   if (articles) return json(200, { articles, source: "newsapi" });
 
-  return json(200, { articles: FALLBACK_NEWS, source: "fallback" });
+  return json(200, { articles: rotateItems(FALLBACK_NEWS, avoidNews), source: "fallback" });
 }
 
 // ── Code execution (server-side proxy) ────────────────────────────────────────
